@@ -100,7 +100,9 @@ def check(root,runtime,uid,limits):
         stage=MEMORY
         if not frees_pages(root):
             return MEMORY
-        if limits!=(67108864,67108864):
+        if not stat.S_ISREG((root/'etc/mr-sitting/strict-memory').lstat().st_mode):
+            return MEMORY
+        if limits!=(536870912,536870912):
             return MEMORY
         expected=(root/'usr/lib/refugium/strict-helper.sha256').read_text().strip()
         with (root/'usr/bin/mr-sitting').open('rb') as binary:

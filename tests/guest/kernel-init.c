@@ -90,7 +90,7 @@ int main(void) {
     int n=present("/sys/bus/pci/devices","0x0200"); if(n<2) fail("presented NIC count or binding");
     printf("W3-PROBE net=lo pci_ethernet_without_network_driver=%d proc_swaps=absent proc_modules=absent\n",n);
     fflush(stdout);
-    struct rlimit limit={67108864,67108864};
+    struct rlimit limit={536870912,536870912};
     if(setrlimit(RLIMIT_MEMLOCK,&limit)) fail("session limit");
     pid_t pid=fork(); if(pid<0) fail("fork");
     if(pid==0) {
@@ -102,7 +102,7 @@ int main(void) {
         memset(p,0xa5,1048576);
         int after=read_counter("VmLck:");
         if(before<=0 || after<before+1024) _exit(5);
-        printf("W3-PROBE unprivileged_memlock_bytes=67108864 locked_before_KiB=%d locked_after_KiB=%d\n",before,after);
+        printf("W3-PROBE unprivileged_memlock_bytes=536870912 locked_before_KiB=%d locked_after_KiB=%d\n",before,after);
         fflush(stdout);
         _exit(0);
     }

@@ -49,7 +49,7 @@ if [[ -n $weston_build ]]; then
 else
     sed -i 's@/wallet.png$@/wallet-panel.png@;s@/terminal.png$@/terminal-panel.png@;s@/keys.png$@/keys-panel.png@' root/etc/refugium/weston.ini
 fi
-install -m 0755 "$repo/image/stick/x-terminal-emulator" root/usr/local/bin/x-terminal-emulator
+"$repo/scripts/install-session-memory" signet-preview root
 # This archive is checked before extraction. It contains the Bitcoin Core Nix runtime closure.
 tar -xf "$core" -C root
 core_bin=(root/nix/store/*-bitcoind-31.1/bin/bitcoind)

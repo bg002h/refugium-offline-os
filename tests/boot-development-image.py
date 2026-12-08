@@ -34,8 +34,8 @@ def check_boot(role, output):
         # This development image deliberately omits the strict helper.
         markers.extend(['ID=mr-sitting-stick', '-mr-sitting', 'W3-BOOT proc_swaps False',
                         'preflight.py', 'status=2', 'ActiveState=failed',
-                        'W3-BOOT session LimitMEMLOCK=67108864',
-                        'W3-BOOT session LimitMEMLOCKSoft=67108864'])
+                        'W3-BOOT session LimitMEMLOCK=536870912',
+                        'W3-BOOT session LimitMEMLOCKSoft=536870912'])
         markers.extend(f'W3-BOOT application {name} 0 ' for name in ('mr-gui', 'mr', 'me', 'picotool'))
         if interfaces != {'lo'}:
             return False
@@ -113,7 +113,7 @@ def main():
         raise SystemExit(f'FAIL {args.role}: an attached disk changed')
     if args.reviewed_helper:
         observation = review_observation((work / 'console.log').read_text(errors='replace'))
-        if not (observation['uid'] == 1000 and observation['limit'] == [64 << 20, 64 << 20] and
+        if not (observation['uid'] == 1000 and observation['limit'] == [512 << 20, 512 << 20] and
                 observation['sit_exit'] == 0 and observation['matched'] and observation['changed_plan_rejected']):
             raise SystemExit(f'FAIL reviewed helper: public signet run differs; inspect {work}')
         print(json.dumps(observation, sort_keys=True))

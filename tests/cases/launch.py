@@ -20,7 +20,7 @@ def capture_ok(rows):
         parent = next((p for p in processes if p['pid'] == terminal['ppid']), None)
         if not parent or parent['name'] != 'mr-gui' or not parent['gui_marker']:
             return False
-        if any(p['uid'] != 1000 or p['limit'] != ['67108864', '67108864'] for p in (parent, terminal, helper)):
+        if any(p['uid'] != 1000 or p['limit'] != ['536870912', '536870912'] for p in (parent, terminal, helper)):
             return False
         required = {'PATH', 'TERM', 'XDG_RUNTIME_DIR'}
         keys = set(helper['env_keys'])

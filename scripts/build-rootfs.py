@@ -60,6 +60,7 @@ def main():
     ], env=env, check=True)
     write_role_identity(args.work / 'chroot', profile)
     if args.role == 'sitting-stick':
+        subprocess.run([ROOT / 'scripts/install-session-memory', args.role, args.work / 'chroot'], check=True)
         session = args.work / 'chroot/etc/refugium'
         session.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / 'image/session/weston.ini', session / 'weston.ini')

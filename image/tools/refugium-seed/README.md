@@ -24,7 +24,7 @@ discards the session.
 The utility requires whole-process memory locking before it accepts
 entropy, disables core dumps, zeroizes the entered entropy and word
 indices, and scrubs its shared display buffers when released and on
-handled exits. The offline Weston session provides a 64 MiB lock
+handled exits. The offline Weston session provides a 512 MiB lock
 allowance. Weston and the display stack also see rendered pixels, so use
 a trusted offline environment. A forced kill or power loss cannot run
 the exit handler. The signet VM is a development preview for synthetic
