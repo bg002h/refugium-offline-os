@@ -31,11 +31,13 @@ W3-BOOT terminal ulimit_kib soft=524288 hard=524288
 W3-BOOT mr-gui -> alacritty -> mr-sitting uid=1000 CAP_IPC_LOCK=absent
 ```
 
+A separate boot of the same diagnostic desktop exercised the shipped Alacritty under Weston. Its terminal grid retained zero lines beyond the visible screen with the image configuration. An otherwise identical run with ten lines of history retained ten.
+
 Ordinary suspend remains enabled. The running kernel offered freeze and mem. The image disables hibernation and swap and retains noresume.
 
 ## Repeating the checks
 
 - **w3-image-policy** stages the session files for the sitting and signet roles and checks all three role configurations. It exercises clearing, resume, swap, hibernation, limit, scrollback and missing-marker mutations. D04 has a separate test for an unavailable or contradictory boot setting and missing kernel evidence.
-- **w3-boot-session** uses the hosted Ubuntu VM’s systemd and a real Alacritty window under Xvfb. It reads both shell limits, checks capabilities and compares the terminal grids with history set to zero and ten. The private application chain is exercised locally.
-- **w3-boot-page-clearing** compiles the pinned sitting kernel, packs a diagnostic USB image using the repository packer and boots its UKI in QEMU under OVMF. The test reads the embedded UKI command line and the live guest’s report.
+- **w3-boot-session** uses the hosted Ubuntu VM’s systemd and a real Alacritty window under Xvfb. It reads both shell limits, checks capabilities and compares the terminal grids with history set to zero and ten. A child restricted to the old limit reports 65536 KiB and fails the new limit criterion. The private application chain is exercised locally.
+- **w3-boot-page-clearing** compiles the pinned sitting kernel, packs a diagnostic USB image using the repository packer and boots its UKI in QEMU under OVMF. The test reads the embedded UKI command line and the live guest’s report. It then boots the same diagnostic payload with clearing disabled, requires the kernel’s off report and checks that the diagnostic refuses.
 - For the private application check, install the session files in the diagnostic image root, then run `sh tests/install-guest-observers.sh ROOT memory` before packing it. Launch a sitting from the wallet. The observer checks the shell and process chain automatically. The completed line-mode run and RAM counts above were measured separately on the local signet fixture. Private binaries and guest RAM stay off hosted CI.
