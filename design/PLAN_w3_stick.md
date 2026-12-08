@@ -23,7 +23,7 @@ Use Canonical’s Noble release, updates and security pockets at the pinned time
 | identity | Remove the kernel suffix independently of the OS marker. | `python3 tests/accept.py identity` | `FAIL identity: wrong kernel identity accepted` |
 | volatile | Attach an internal disk, swap and a preinserted transfer medium. | `python3 tests/accept.py volatile` | `FAIL volatile: persistent storage was used` |
 | preflight | Present unreadable kernel evidence or a weakened helper. | `python3 tests/accept.py preflight` | `FAIL preflight: unsafe boot reached the wallet` |
-| limits | Use the ordinary 8 MiB hard limit in the real session tree. | `python3 tests/accept.py limits` | `FAIL limits: session limit is not 67108864 bytes` |
+| limits | Use the ordinary 8 MiB hard limit in the real session tree. | `python3 tests/accept.py limits` | `FAIL limits: session limit is not 536870912 bytes` |
 | node | Substitute the sitting package set on the node foundation. | `python3 tests/accept.py node` | `FAIL node: secret-handling helper present on node` |
 
 ## Wallet, terminal and helper

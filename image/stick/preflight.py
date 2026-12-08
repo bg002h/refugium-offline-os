@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import os
 from pathlib import Path, PurePosixPath
+import re
 import resource
 import stat
 import sys
@@ -63,6 +64,16 @@ def storage_ok(root,runtime,uid,mounts):
     return len(swaps)==1 and swaps[0].split()==['Filename','Type','Size','Used','Priority']
 
 
+def frees_pages(root):
+    args = (root/'proc/cmdline').read_text().split()
+    if '--' in args:
+        args = args[:args.index('--')]
+    switches = [arg for arg in args if arg.split('=', 1)[0].replace('-', '_') == 'init_on_free']
+    lines = (root/'run/refugium-mem-auto-init').read_text().splitlines()
+    return (switches == ['init_on_free=1'] and len(lines) == 1
+            and re.search(r'mem auto-init:.*\bheap free:on(?:\s|$)', lines[0]) is not None)
+
+
 def check(root,runtime,uid,limits):
     stage=KERNEL
     try:
@@ -87,7 +98,11 @@ def check(root,runtime,uid,limits):
         if not storage_ok(root,runtime,uid,mounts):
             return STORAGE
         stage=MEMORY
-        if limits!=(67108864,67108864):
+        if not frees_pages(root):
+            return MEMORY
+        if not stat.S_ISREG((root/'etc/mr-sitting/strict-memory').lstat().st_mode):
+            return MEMORY
+        if limits!=(536870912,536870912):
             return MEMORY
         expected=(root/'usr/lib/refugium/strict-helper.sha256').read_text().strip()
         with (root/'usr/bin/mr-sitting').open('rb') as binary:

@@ -20,7 +20,7 @@ def check(root,work,command,require,blocked,component):
     except (OSError,StopIteration):
         raise blocked('a selected process exited before observation')
     for limit,caps,_ in measured:
-        require(limit==['67108864','67108864'] and caps.keys()=={'CapEff','CapPrm'} and not any(v & (1<<14) for v in caps.values()),'session limit is not 67108864 bytes')
+        require(limit==['536870912','536870912'] and caps.keys()=={'CapEff','CapPrm'} and not any(v & (1<<14) for v in caps.values()),'session limit is not 536870912 bytes')
     if component: return
     expected=['mr-gui','alacritty','mr-sitting','mr-sitting']
     require(len(set(pids))==4,'launched and direct process identities were not observed')

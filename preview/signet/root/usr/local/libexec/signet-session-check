@@ -3,7 +3,7 @@ import hashlib,os,resource,sys
 from pathlib import Path
 if Path('/etc/refugium-signet-test').read_text().strip()!='personal signet VM' or not os.uname().release.endswith('-refugium-signet-test'):
     sys.exit('Unexpected signet test image or kernel')
-if resource.getrlimit(resource.RLIMIT_MEMLOCK)!=(67108864,67108864):
+if resource.getrlimit(resource.RLIMIT_MEMLOCK)!=(536870912,536870912):
     sys.exit('Unexpected wallet session memory lock limit')
 if Path('/proc/swaps').exists() and len(Path('/proc/swaps').read_text().splitlines())>1:
     sys.exit('Swap is active')

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Install the role's reviewed files into a prepared, offline image root.
+set -eu
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(realpath -e "$2")
+test "$root" != /
+case "$1" in
+    sitting-stick) unit="$repo/image/session/refugium-session.service"
+        install -Dm0755 "$repo/image/stick/preflight.py" "$root/usr/lib/refugium/preflight.py" ;;
+    signet-preview) unit="$repo/preview/signet/root/etc/systemd/system/refugium-session.service" ;;
+    *) exit 2 ;;
+esac
+install -Dm0644 "$unit" "$root/etc/systemd/system/refugium-session.service"
+install -Dm0644 "$repo/image/stick/strict-memory" "$root/etc/mr-sitting/strict-memory"
+install -Dm0644 "$repo/image/stick/alacritty.toml" "$root/etc/refugium/alacritty.toml"
+install -Dm0755 "$repo/image/stick/x-terminal-emulator" "$root/usr/local/bin/x-terminal-emulator"
