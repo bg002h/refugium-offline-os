@@ -34,9 +34,22 @@ def check(root, work, command, require, blocked, component):
     import hashlib
     digest=hashlib.sha256(binary.read_bytes()).hexdigest()
     (work/'usr/lib/refugium/strict-helper.sha256').write_text(digest+'\n')
+    cmdline = work/'proc/cmdline'
+    boot_report = work/'run/refugium-mem-auto-init'
+    cmdline.write_text((root/'image/boot/cmdline').read_text())
+    boot_report.write_text('mem auto-init: stack:all(zero), heap alloc:on, heap free:on\n')
     def seen(limits=(67108864,67108864)):
         return mod.check(work, '/run/user/1000',os.getuid(),limits)
     require(seen() is None,'valid boot refused')
+    for path, bad in [(cmdline, 'ro noresume'), (cmdline, 'ro -- init_on_free=1'),
+                      (cmdline, 'init_on_free=1 init-on-free=0'),
+                      (boot_report, 'mem auto-init: stack:off, heap alloc:on, heap free:off')]:
+        good = path.read_text()
+        path.write_text(bad)
+        require(seen()==mod.MEMORY, 'page clearing mutation passed preflight')
+        path.unlink()
+        require(seen()==mod.MEMORY, 'missing page clearing evidence passed preflight')
+        path.write_text(good)
     for key in ('SWAP','NETDEVICES','MODULES','HIBERNATION'):
         config_file.write_bytes(gzip.compress((config+'CONFIG_'+key+'=y\n').encode()))
         require(seen()==mod.KERNEL,'unsafe boot reached the wallet')

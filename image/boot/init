@@ -15,6 +15,11 @@ for p in run home tmp; do
     case "$p" in tmp) perms=1777 ;; *) perms=0755 ;; esac
     mount -t tmpfs -o "mode=$perms,nosuid,nodev" tmpfs "/newroot/$p" || stop
 done
+# PID 1 captures the early kernel decision before the unprivileged session starts.
+# /run is fresh, root-owned tmpfs. Users do not need access to the kernel log.
+if ! /bin/busybox dmesg | /bin/busybox grep -E 'mem auto-init:.*heap free:(on|off)' > /newroot/run/refugium-mem-auto-init; then
+    echo 'Kernel memory initialization status unavailable.' >/dev/console
+fi
 mkdir -p /newroot/run/var-upper /newroot/run/var-work
 mount -t overlay -o lowerdir=/newroot/var,upperdir=/newroot/run/var-upper,workdir=/newroot/run/var-work overlay /newroot/var || stop
 mkdir -p /newroot/home/live /newroot/run/user/1000 /newroot/home/live/Sitting

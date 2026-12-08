@@ -30,7 +30,7 @@ env -u SOURCE_DATE_EPOCH mksquashfs "$rootfs" "$new/system.squashfs" -noappend -
 find "$new" -exec touch -h -d "@$SOURCE_DATE_EPOCH" '{}' +
 (cd "$new" && find . -mindepth 1 -printf '%P\0' | sort -z | cpio --null -o --quiet --reproducible --owner=0:0 -H newc) > "$work/newc"
 gzip -1 -n < "$work/newc" > "$work/live-initrd.gz"
-ukify build --linux="$kernel" --initrd="$work/live-initrd.gz" --stub="$stub" --os-release="@$rootfs/etc/os-release" --cmdline='quiet ro console=ttyS0,115200 console=tty0 rdinit=/init systemd.gpt_auto=no noresume' --output="$work/efi/EFI/BOOT/BOOTX64.EFI"
+ukify build --linux="$kernel" --initrd="$work/live-initrd.gz" --stub="$stub" --os-release="@$rootfs/etc/os-release" --cmdline="$(cat "$repo/image/boot/cmdline")" --output="$work/efi/EFI/BOOT/BOOTX64.EFI"
 bytes=$(stat -c '%s' "$work/efi/EFI/BOOT/BOOTX64.EFI")
 mib=$(( (bytes + 1048575) / 1048576 + 32 ))
 [ "$mib" -ge 72 ] || mib=72
