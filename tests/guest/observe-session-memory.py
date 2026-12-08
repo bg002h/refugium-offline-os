@@ -42,7 +42,7 @@ def launched():
             for parent in chain[:i+2]:
                 check_process(parent)
             return True
-        except (FileNotFoundError, ProcessLookupError):
+        except (FileNotFoundError, ProcessLookupError, StopIteration):
             continue
     return False
 
@@ -57,7 +57,9 @@ def main():
         assert result == f'{field}={LIMIT}', result
         report('session', result)
     report('cmdline', Path('/proc/cmdline').read_text().strip())
-    report('kernel', Path('/run/refugium-mem-auto-init').read_text().strip())
+    kernel_line = Path('/run/refugium-mem-auto-init').read_text().strip()
+    assert 'heap free:on' in kernel_line.split('mem auto-init:')[-1]
+    report('kernel', kernel_line)
     assert 'noresume' in Path('/proc/cmdline').read_text().split()
     swaps = Path('/proc/swaps')
     if swaps.exists():

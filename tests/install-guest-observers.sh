@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install test-only observers into a prepared root directory before packing a diagnostic image.
 set -eu
-case "$#" in 2|3) ;; *) echo 'Usage: install-guest-observers.sh ROOT storage | ROOT review BUNDLE' >&2; exit 2;; esac
+case "$#" in 2|3) ;; *) echo 'Usage: install-guest-observers.sh ROOT storage | ROOT memory | ROOT review BUNDLE' >&2; exit 2;; esac
 root=$(realpath "$1")
 test "$root" != / && test -f "$root/etc/os-release" && test -f "$root/usr/lib/refugium/preflight.py" || exit 2
 guest=$(CDPATH='' cd -- "$(dirname -- "$0")/guest" && pwd)
@@ -14,6 +14,24 @@ enable_unit() {
 }
 
 case "$2" in
+    memory)
+        test "$#" -eq 2 || exit 2
+        install -m644 "$guest/observe-session-memory.py" "$target/"
+        # Instrument only the diagnostic copy. The shell in the real terminal writes its limits.
+        python3 - "$root/usr/local/bin/x-terminal-emulator" <<'PYTHON'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+src = p.read_text()
+hook = "terminal = '/usr/bin/alacritty'"
+prefix = """sys.argv[4] = '{ ulimit -Sl; ulimit -Hl; } > "$XDG_RUNTIME_DIR/w3-terminal-ulimits"; ' + sys.argv[4]"""
+if src.count(hook) != 1 or prefix in src:
+    sys.exit('unexpected terminal wrapper in diagnostic root')
+p.write_text(src.replace(hook, prefix + '\n' + hook))
+PYTHON
+        enable_unit w3-session-memory.service
+        exit 0
+        ;;
     storage)
         test "$#" -eq 2 || exit 2
         install -m644 "$guest/observe-cold-boot.py" "$target/"

@@ -1,0 +1,13 @@
+[Unit]
+Description=Diagnostic sitting image memory assertions
+After=refugium-session.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IBu /usr/lib/refugium/observe-session-memory.py
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+
+[Install]
+WantedBy=multi-user.target
