@@ -1,0 +1,43 @@
+name: Stick memory policy
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  w3-image-policy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: |
+          python3 -B tests/image-memory-controls.py
+          python3 -B tests/accept.py preflight --component
+          python3 -B tests/accept.py terminal --component
+  w3-boot-session:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y alacritty xvfb xauth
+          sudo install -Dm644 image/stick/alacritty.toml /etc/refugium/alacritty.toml
+          limit=$(sed -n 's/^LimitMEMLOCK=//p' image/session/refugium-session.service)
+          sudo systemd-run --wait --pipe --collect -p User="$USER" -p LimitMEMLOCK="$limit" \
+            -p NoNewPrivileges=yes -p WorkingDirectory="$PWD" -p RuntimeDirectory=w3-terminal \
+            -E XDG_RUNTIME_DIR=/run/w3-terminal -E LIBGL_ALWAYS_SOFTWARE=1 \
+            /usr/bin/xvfb-run -a /usr/bin/python3 -B "$PWD/tests/public-terminal-memory.py"
+  w3-boot-page-clearing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y bc bison flex libelf-dev libssl-dev cpio busybox-static squashfs-tools dosfstools mtools systemd-ukify systemd-boot-efi ovmf qemu-system-x86
+          kernel=$(jq -r .kernel image/base.lock.json)
+          curl -fLsS --retry 3 "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$kernel.tar.xz" -o "$RUNNER_TEMP/kernel.tar.xz"
+          echo "$(jq -r .kernel_tar_xz_sha256 image/base.lock.json)  $RUNNER_TEMP/kernel.tar.xz" | sha256sum -c -
+          tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/kernel.tar.xz"
+          dir="$RUNNER_TEMP/linux-$kernel"
+          cp image/kernel/sitting.config "$dir/.config"
+          make -C "$dir" olddefconfig
+          make -s -C "$dir" -j"$(nproc)" bzImage
+          sudo tests/public-boot-memory.sh "$dir/arch/x86/boot/bzImage"

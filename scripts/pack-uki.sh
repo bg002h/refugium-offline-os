@@ -14,6 +14,7 @@ out=$(realpath -m "$5")
 : "${SOURCE_DATE_EPOCH:?set the pinned build epoch}"
 export LC_ALL=C TZ=UTC
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+python3 "$repo/scripts/check-image-memory.py" "$role" "$rootfs" "$kernel" "$repo/image/boot/cmdline"
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/refugium-uki.XXXXXXXX")
 new=$work/init
 mkdir -p "$new"/bin "$new"/dev "$new"/proc "$new"/sys "$new"/newroot "$work"/efi/EFI/BOOT
