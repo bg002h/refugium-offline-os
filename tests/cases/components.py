@@ -15,7 +15,7 @@ def check(root,work,command,require,blocked,component):
         require(path.is_file(),'installed application differs from pin')
         with path.open('rb') as stream: actual=hashlib.file_digest(stream,'sha256').hexdigest()
         require(actual==e['artifact_sha256'],'installed application differs from pin')
-    require({e['name'] for e in entries}=={'mr-gui','mr-sitting','mr','me','picotool'},'installed application differs from pin')
+    require({e['name'] for e in entries}=={'mr-gui','mr-sitting','mr-finalize-sitting','mr','me','picotool'},'installed application differs from pin')
     dpkg=source/'var/lib/dpkg/status'
     require(dpkg.is_file(),'installed application differs from pin')
     packages={l.split(': ',1)[1] for l in dpkg.read_text().splitlines() if l.startswith('Package: ')}
