@@ -1,6 +1,8 @@
+import hashlib
 import json
 import os
 from pathlib import Path
+import sys
 
 
 def check(root,work,command,require,blocked,component):
@@ -23,4 +25,22 @@ def check(root,work,command,require,blocked,component):
             'sitting kernel cannot display boot refusals on the framebuffer console')
     require('mr-sitting' in sitting['applications'] and 'mr-sitting' not in node['applications'],
             'image roles share the wrong kernel')
-    require(set(sitting['applications'])=={'mr','mr-sitting','mr-gui','me','picotool'},'application roles differ')
+    applications={'mr','mr-sitting','mr-gui','mr-finalize-sitting','me','picotool'}
+    def accepted(names):
+        bundle=work/str(len(names));bundle.mkdir()
+        rows=[]
+        for name in sorted(names):
+            data=name.encode()
+            (bundle/name).write_bytes(data)
+            digest=hashlib.sha256(data).hexdigest()
+            rows.append({'name':name,'revision':'a'*40,'source':name,'source_sha256':digest,'artifact':name,
+                         'artifact_sha256':digest,'license':'fixture','recipe_sha256':'b'*64,
+                         'lockfile_sha256':'c'*64,'policy':'strict' if name=='mr-sitting' else 'standard'})
+        manifest=bundle/'inputs.json'
+        manifest.write_text(json.dumps({'role':'sitting-stick','applications':rows}))
+        return command([sys.executable,'-B',root/'scripts/check-inputs.py','sitting-stick',bundle,
+                        '--trusted-digest',hashlib.sha256(manifest.read_bytes()).hexdigest()]).returncode==0
+    # mr-sitting starts mr-finalize-sitting from beside itself, so a bundle without it cannot sit.
+    require(not accepted(applications-{'mr-finalize-sitting'}),'application roles differ')
+    require(accepted(applications),'application roles differ')
+    require(set(sitting['applications'])==applications,'application roles differ')
