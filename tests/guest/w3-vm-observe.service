@@ -1,6 +1,6 @@
 [Unit]
 Description=Development image serial boot observations
-After=refugium-session.service
+After=refugium-session.service refugium-secure-scratch.service
 
 [Service]
 Type=oneshot

@@ -1,0 +1,15 @@
+[Unit]
+Description=Encrypted scratch folder in RAM
+Before=refugium-session.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# The holder session waits for this unit, so it may not wait for ever.
+TimeoutStartSec=120
+ExecStart=/usr/lib/refugium/secure-scratch open
+ExecStop=/usr/lib/refugium/secure-scratch close
+
+[Install]
+WantedBy=multi-user.target

@@ -42,7 +42,7 @@ def observe():
         left, right = line.split(' - ', 1)
         dev, _, path, flags = left.split()[2:6]
         fs, source, _ = right.split(None, 2)
-        if path in ('/', '/home', '/run', '/tmp', '/var'):
+        if path in ('/', '/home', '/run', '/tmp', '/var', '/mnt/secure'):
             mounts[path] = [fs, flags.split(',')[0]]
         if Path('/sys/dev/block', dev).exists():
             block_mounts.append([path, source, dev])
@@ -53,7 +53,7 @@ def observe():
     record['private_runtime'] = [st.st_uid, st.st_mode & 0o777, st.st_dev == Path('/run').stat().st_dev]
     previous = []
     written = []
-    for directory in ('/home/live/Sitting', '/run/user/1000', '/tmp', '/var/log'):
+    for directory in ('/home/live/Sitting', '/run/user/1000', '/tmp', '/var/log', '/mnt/secure'):
         marker = Path(directory, '.w3-cold-boot-public-fixture')
         if marker.exists():
             previous.append(directory)

@@ -6,7 +6,15 @@ root=$(realpath -e "$2")
 test "$root" != /
 case "$1" in
     sitting-stick) unit="$repo/image/session/refugium-session.service"
-        install -Dm0755 "$repo/image/stick/preflight.py" "$root/usr/lib/refugium/preflight.py" ;;
+        install -Dm0755 "$repo/image/stick/preflight.py" "$root/usr/lib/refugium/preflight.py"
+        install -Dm0755 "$repo/image/stick/secure-scratch" "$root/usr/lib/refugium/secure-scratch"
+        scratch=refugium-secure-scratch.service
+        install -Dm0644 "$repo/image/session/$scratch" "$root/etc/systemd/system/$scratch"
+        mkdir -p "$root/etc/systemd/system/multi-user.target.wants" "$root/mnt"
+        ln -sfn "../$scratch" "$root/etc/systemd/system/multi-user.target.wants/$scratch"
+        # Nothing can be written here unless the encrypted filesystem is mounted over it.
+        test -d "$root/mnt/secure" || mkdir -m 000 "$root/mnt/secure"
+        chmod 000 "$root/mnt/secure" ;;
     signet-preview) unit="$repo/preview/signet/root/etc/systemd/system/refugium-session.service" ;;
     *) exit 2 ;;
 esac

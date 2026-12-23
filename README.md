@@ -30,3 +30,15 @@ This repository is named `refugium-offline-os`. It holds the W3 design and engin
 The dated secure-memory rulings in the coordinator repository govern the stick. A released image requires complete image builds, boots and application integration evidence. Component measurements alone do not qualify an image.
 
 The original spec checkpoint `w3-spec-v1` used Debian 13. The current spec review checkpoint is `w3-spec-v3`, targeting Ubuntu 24.04 LTS and assigning live satellite reception to the user. The earlier unsigned diagnostic disk and terminal measurements used Debian. The diagnostic deliberately omits a qualified strict helper. The released stick, full wallet journey and physical support matrix still require their own results.
+
+## Encrypted scratch folder
+
+The sitting stick has a folder, `/mnt/secure`, for files that are useful for a short while. It holds 512 MiB (a little less after formatting). It is a filesystem in RAM, encrypted with a random key that is made at boot and never written to a file. The session user owns it.
+
+A system service opens the folder at boot, before the holder session, and closes it at shutdown. Closing destroys the key. Everything in the folder is gone at `close` or power-off. The encrypted bytes may stay in RAM until the computer is powered off.
+
+If the folder cannot be set up, the stick still starts, the service log says so once, and `/mnt/secure` cannot be written to.
+
+The limits: while the folder is open, somebody who controls the running system or reads its memory can read the files, because the key and recently used file contents are in RAM. The encryption does not make this folder a safe place for seeds.
+
+This has been tested with its components and in a disposable virtual machine. No stick image has been booted with it.

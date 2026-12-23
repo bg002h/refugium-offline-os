@@ -8,8 +8,10 @@ from uuid import UUID
 
 
 MOUNTS = {'/': ['squashfs', 'ro'], '/home': ['tmpfs', 'rw'], '/run': ['tmpfs', 'rw'],
-          '/tmp': ['tmpfs', 'rw'], '/var': ['overlay', 'rw']}
-MARKERS = {'/home/live/Sitting', '/run/user/1000', '/tmp', '/var/log'}
+          '/tmp': ['tmpfs', 'rw'], '/var': ['overlay', 'rw'], '/mnt/secure': ['ext4', 'rw']}
+MARKERS = {'/home/live/Sitting', '/run/user/1000', '/tmp', '/var/log', '/mnt/secure'}
+# The only block device mounts: the image itself and the encrypted RAM scratch folder.
+BLOCK_MOUNTS = [['/', '/dev/loop0'], ['/mnt/secure', '/dev/mapper/securemem']]
 FAILURE = 'persistent storage was used'
 
 
@@ -55,8 +57,8 @@ def acceptable(record):
     if parts['W3TRANSFER']['disk'] == parts['W3INTERNAL']['disk']:
         return False
     mounted = record['block_mounts']
-    return (len(mounted) == 1 and mounted[0][:2] == ['/', '/dev/loop0'] and
-            mounted[0][2] not in {p['dev'] for p in parts.values()} and
+    return (sorted(row[:2] for row in mounted) == BLOCK_MOUNTS and
+            not {row[2] for row in mounted} & {p['dev'] for p in parts.values()} and
             record['mounts'] == MOUNTS and record['swap_excluded'] is True and
             record['active_swap'] == [] and record['private_runtime'] == [1000, 0o700, True] and
             record['previous'] == [] and set(record['written']) == MARKERS)

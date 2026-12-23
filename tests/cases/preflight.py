@@ -62,6 +62,27 @@ def check(root, work, command, require, blocked, component):
     require(seen()==mod.NETWORK,'unsafe boot reached the wallet');net.rmdir()
     m.write_text(mounts+'7 1 8:1 / /mnt/other ro - vfat /dev/sda1 ro\n')
     require(seen()==mod.STORAGE,'unsafe boot reached the wallet');m.write_text(mounts)
+    # The one allowed device mount: the encrypted scratch folder on the RAM disk.
+    mapping=work/'sys/dev/block/253:0'
+    (mapping/'dm').mkdir(parents=True);(mapping/'slaves/ram0').mkdir(parents=True)
+    (mapping/'dm/name').write_text('securemem\n')
+    (mapping/'dm/uuid').write_text('CRYPT-PLAIN-securemem\n')
+    row='8 1 253:0 / /mnt/secure rw,nosuid,nodev,relatime shared:5 - ext4 /dev/mapper/securemem rw\n'
+    m.write_text(mounts+row)
+    require(seen() is None,'encrypted scratch folder refused')
+    for old,new in (('/mnt/secure ','/mnt/other '),(' ext4 ',' vfat '),('/dev/mapper/securemem','/dev/sda1'),
+                    ('rw,nosuid,nodev','rw,nodev'),('rw,nosuid,nodev','rw,nosuid'),('253:0','8:1')):
+        m.write_text(mounts+row.replace(old,new,1))
+        require(seen()==mod.STORAGE,'unexpected scratch mount passed: '+new)
+    m.write_text(mounts+row)
+    for name,bad in (('dm/name','other\n'),('dm/uuid','CRYPT-LUKS2-0-securemem\n'),('dm/uuid','LVM-x\n')):
+        good=(mapping/name).read_text();(mapping/name).write_text(bad)
+        require(seen()==mod.STORAGE,'unencrypted scratch mapping passed');(mapping/name).write_text(good)
+    (mapping/'slaves/sda1').mkdir()
+    require(seen()==mod.STORAGE,'scratch mapping on a drive passed');(mapping/'slaves/sda1').rmdir()
+    (mapping/'slaves/ram0').rmdir()
+    require(seen()==mod.STORAGE,'scratch mapping without the RAM disk passed')
+    m.write_text(mounts)
     (work/'proc/swaps').write_text('Filename Type Size Used Priority\n/zram partition 10 0 5\n')
     require(seen()==mod.STORAGE,'unsafe boot reached the wallet');(work/'proc/swaps').unlink()
     require(seen((8388608,8388608))==mod.MEMORY,'unsafe boot reached the wallet')
