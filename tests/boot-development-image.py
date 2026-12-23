@@ -33,6 +33,7 @@ def check_boot(role, output):
     else:
         # This development image deliberately omits the strict helper.
         markers.extend(['ID=mr-sitting-stick', '-mr-sitting', 'W3-BOOT proc_swaps False',
+                        'W3-BOOT mount /mnt/secure ext4 rw,nosuid,nodev,',
                         'preflight.py', 'status=2', 'ActiveState=failed',
                         'W3-BOOT session LimitMEMLOCK=536870912',
                         'W3-BOOT session LimitMEMLOCKSoft=536870912'])

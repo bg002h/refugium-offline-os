@@ -1,6 +1,7 @@
 """Stage each role using the image installer; each single-setting mutation must fail."""
 import runpy
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -39,3 +40,28 @@ for role, cfg in [('sitting-stick','image/kernel/sitting.config'), ('node','imag
                 file.write_text(good)
             (root/'etc/mr-sitting/strict-memory').unlink()
             rejects('missing strict-memory')
+            (root/'etc/mr-sitting/strict-memory').touch()
+        if role == 'sitting-stick':
+            for line in ('CONFIG_BLK_DEV_RAM=y', 'CONFIG_BLK_DEV_RAM_COUNT=1', 'CONFIG_BLK_DEV_RAM_SIZE=524288',
+                         'CONFIG_DM_CRYPT=y', 'CONFIG_CRYPTO_XTS=y', 'CONFIG_CRYPTO_AES=y', 'CONFIG_EXT4_FS=y'):
+                config.write_text((repo/cfg).read_text().replace(line+'\n', ''))
+                rejects('missing '+line)
+            config.write_bytes((repo/cfg).read_bytes())
+            check(role, root, config.read_text(), cmdline)
+            point = root/'mnt/secure'
+            point.chmod(0o700)
+            rejects('writable scratch mount point')
+            point.chmod(0)
+            unit = root/'etc/systemd/system/refugium-secure-scratch.service'
+            wants = root/'etc/systemd/system/multi-user.target.wants'/unit.name
+            wants.unlink()
+            rejects('scratch service not enabled')
+            wants.symlink_to('../'+unit.name)
+            for file in (unit, root/'usr/lib/refugium/secure-scratch'):
+                good = file.read_bytes()
+                file.unlink()
+                rejects('missing '+file.name)
+                file.write_bytes(good)
+                file.chmod(0o755 if file != unit else 0o644)
+            check(role, root, config.read_text(), cmdline)
+subprocess.run([sys.executable, '-B', repo/'tests/secure-scratch.py'], check=True)

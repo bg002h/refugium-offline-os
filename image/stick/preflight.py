@@ -38,6 +38,16 @@ def covering(mounts, directory):
     raise ValueError('unmounted path')
 
 
+def scratch_ok(root,fs,opts,source,dev):
+    # The one device mount allowed beside the root: a throwaway-key mapping of the RAM disk.
+    if fs!='ext4' or source!='/dev/mapper/securemem' or not {'nosuid','nodev'}<=opts:
+        return False
+    block=root/'sys/dev/block'/dev
+    return ((block/'dm/name').read_text().strip()=='securemem'
+            and (block/'dm/uuid').read_text().startswith('CRYPT-PLAIN-')
+            and [p.name for p in (block/'slaves').iterdir()]==['ram0'])
+
+
 def storage_ok(root,runtime,uid,mounts):
     # Root is a read-only squashfs. Writable home, temporary and runtime are separate tmpfs mounts.
     fs,opts,root_source,_=mounts['/']
@@ -54,6 +64,8 @@ def storage_ok(root,runtime,uid,mounts):
         if covering(mounts,directory)[0]!='tmpfs':
             return False
     for path,(fs,opts,source,dev) in mounts.items():
+        if path=='/mnt/secure' and scratch_ok(root,fs,opts,source,dev):
+            continue
         if path!='/' and (source.startswith('/dev/') or dev.split(':')[0]!='0') and fs not in {'devtmpfs','devpts'}:
             return False
     try:

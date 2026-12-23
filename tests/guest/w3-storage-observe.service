@@ -1,6 +1,6 @@
 [Unit]
 Description=Disposable VM cold boot observation
-After=w3-vm-observe.service systemd-udev-trigger.service
+After=w3-vm-observe.service systemd-udev-trigger.service refugium-secure-scratch.service
 
 [Service]
 Type=oneshot

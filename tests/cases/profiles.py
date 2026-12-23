@@ -25,6 +25,10 @@ def check(root,work,command,require,blocked,component):
             'sitting kernel cannot display boot refusals on the framebuffer console')
     require('mr-sitting' in sitting['applications'] and 'mr-sitting' not in node['applications'],
             'image roles share the wrong kernel')
+    require({'cryptsetup','e2fsprogs'} <= set(sitting['packages']) and 'cryptsetup' not in node['packages'],
+            'the encrypted scratch folder packages belong to the sitting role')
+    require({'CONFIG_BLK_DEV_RAM=y','CONFIG_DM_CRYPT=y','CONFIG_CRYPTO_XTS=y'} <= symbols(sitting),
+            'sitting kernel cannot provide the encrypted scratch folder')
     applications={'mr','mr-sitting','mr-gui','mr-finalize-sitting','me','picotool'}
     def accepted(names):
         bundle=work/str(len(names));bundle.mkdir()

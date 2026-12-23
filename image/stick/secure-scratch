@@ -1,0 +1,128 @@
+#!/usr/bin/python3 -I
+"""Open or close the encrypted scratch folder held in a RAM disk (/mnt/secure).
+
+cryptsetup reads the throwaway key itself; this program never handles it."""
+from pathlib import Path
+import subprocess
+import sys
+
+DEVICE = '/dev/ram0'
+NAME = 'securemem'
+MAPPING = '/dev/mapper/' + NAME
+MOUNT_POINT = '/mnt/secure'
+SECTORS = 512 * 1024 * 1024 // 512
+# The session user, as image/boot/init numbers it.
+OWNER = '1000:1000'
+# Seconds for one command. cryptsetup waits without limit when udev does not answer it.
+TIMEOUT = 30
+
+OPEN = ['cryptsetup', 'open', '--type', 'plain', '--cipher', 'aes-xts-plain64', '--key-size', '512',
+        '--key-file', '/dev/urandom', DEVICE, NAME]
+MKFS = ['mkfs.ext4', '-O', '^has_journal', MAPPING]
+MOUNT = ['mount', '-o', 'nosuid,nodev', MAPPING, MOUNT_POINT]
+CHOWN = ['chown', OWNER, MOUNT_POINT]
+CHMOD = ['chmod', '700', MOUNT_POINT]
+UNMOUNT = ['umount', MOUNT_POINT]
+CLOSE = ['cryptsetup', 'close', NAME]
+FLUSH = ['blockdev', '--flushbufs', DEVICE]
+
+
+def say(message):
+    print('secure-scratch: ' + message, file=sys.stderr, flush=True)
+
+
+def succeeds(argv):
+    try:
+        return subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True,
+                              timeout=TIMEOUT).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def mounted(root):
+    rows = (root/'proc/self/mountinfo').read_text().splitlines()
+    return any(row.split()[4] == MOUNT_POINT for row in rows)
+
+
+def held(root):
+    """Whether a mapping uses the RAM disk. The kernel says so even when udev made no /dev/mapper name."""
+    return any((root/'sys/class/block/ram0/holders').iterdir())
+
+
+def refusal(root):
+    """Why nothing may be written, or None."""
+    if (root/MAPPING.lstrip('/')).exists():
+        return f'{NAME} is already open; nothing was changed.'
+    block = root/'sys/class/block/ram0'
+    try:
+        right_size = int((block/'size').read_text()) == SECTORS
+    except (OSError, ValueError):
+        right_size = False
+    if not right_size:
+        return f'{DEVICE} is not 512 MiB; {MOUNT_POINT} is not usable.'
+    if any((block/'holders').iterdir()):
+        return f'{DEVICE} is in use; nothing was changed.'
+    if mounted(root):
+        return f'{MOUNT_POINT} is already mounted; nothing was changed.'
+    return None
+
+
+def roll_back(made_mapping, made_mount):
+    """Undo a part-finished open. The mount point underneath stays root-owned, mode 000."""
+    if made_mount and not succeeds(UNMOUNT):
+        # Still mounted and encrypted: take the folder away from the session user.
+        succeeds(['chown', '0:0', MOUNT_POINT])
+        succeeds(['chmod', '000', MOUNT_POINT])
+        return
+    if made_mapping and succeeds(CLOSE):
+        succeeds(FLUSH)
+
+
+def open_scratch(root):
+    try:
+        reason = refusal(root)
+    except OSError:
+        reason = f'{DEVICE} could not be checked; {MOUNT_POINT} is not usable.'
+    if reason:
+        say(reason)
+        return 1
+    made_mapping = made_mount = False
+    for step, argv in (('cryptsetup open', OPEN), ('mkfs.ext4', MKFS), ('mount', MOUNT),
+                       ('chown', CHOWN), ('chmod', CHMOD)):
+        if not succeeds(argv):
+            # A command stopped while waiting may already have made the mapping or the mount.
+            # Neither was there before (see refusal), so they are ours to undo.
+            roll_back(made_mapping or held(root), made_mount or mounted(root))
+            say(f'{step} failed; {MOUNT_POINT} is not usable.')
+            return 1
+        made_mapping = True
+        made_mount = made_mount or argv is MOUNT
+    return 0
+
+
+def close_scratch(root):
+    # At shutdown systemd unmounts the folder too, so umount may find it already gone.
+    if mounted(root) and not succeeds(UNMOUNT) and mounted(root):
+        say(f'umount failed; {NAME} is still open.')
+        return 1
+    # Closing the mapping destroys the key.
+    if held(root) and not succeeds(CLOSE) and held(root):
+        say(f'cryptsetup close failed; {NAME} is still open.')
+        return 1
+    if not succeeds(FLUSH):
+        say(f'blockdev failed; {NAME} is closed.')
+        return 1
+    return 0
+
+
+def main(argv, root=Path('/')):
+    operations = {('open',): open_scratch, ('close',): close_scratch}
+    operation = operations.get(tuple(argv))
+    if not operation:
+        print('usage: secure-scratch open|close', file=sys.stderr)
+        return 2
+    return operation(root)
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

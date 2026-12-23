@@ -16,7 +16,7 @@ def observe(serial):
     report('proc_swaps', Path('/proc/swaps').exists())
     for row in Path('/proc/self/mountinfo').read_text().splitlines():
         fields = row.split()
-        if fields[4] in ('/', '/run', '/home', '/tmp', '/var') or fields[4].startswith('/media/'):
+        if fields[4] in ('/', '/run', '/home', '/tmp', '/var', '/mnt/secure') or fields[4].startswith('/media/'):
             report('mount', fields[4], fields[fields.index('-') + 1], fields[5])
     report('helper_installed', Path('/usr/bin/mr-sitting').exists())
     if 'ID=mr-sitting-stick' in release:

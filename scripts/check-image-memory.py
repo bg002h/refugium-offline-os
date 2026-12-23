@@ -2,6 +2,7 @@
 """Check the installed image tree, its resolved kernel config and the UKI command line."""
 import argparse
 import configparser
+import os
 from pathlib import Path
 import stat
 import struct
@@ -45,6 +46,33 @@ def check(role, root, config, cmdline):
     unit.read(root/'etc/systemd/system/refugium-session.service')
     if unit['Service']['LimitMEMLOCK'] != '536870912:536870912':
         raise ValueError('session memlock limit')
+    if role == 'sitting-stick':
+        check_scratch(root, settings)
+
+
+def check_scratch(root, settings):
+    """The encrypted RAM scratch folder: kernel parts, closed mount point, helper and service."""
+    needed = {'CONFIG_BLK_DEV_RAM=y', 'CONFIG_BLK_DEV_RAM_COUNT=1', 'CONFIG_BLK_DEV_RAM_SIZE=524288',
+              'CONFIG_BLK_DEV_DM=y', 'CONFIG_DM_CRYPT=y', 'CONFIG_CRYPTO_AES=y', 'CONFIG_CRYPTO_XTS=y',
+              'CONFIG_EXT4_FS=y'}
+    if not needed <= set(settings):
+        raise ValueError('scratch folder kernel configuration')
+    point = (root/'mnt/secure').lstat()
+    # The image build runs as root, so the builder's own identity is root there.
+    if (not stat.S_ISDIR(point.st_mode) or stat.S_IMODE(point.st_mode) != 0
+            or (point.st_uid, point.st_gid) != (os.geteuid(), os.getegid())):
+        raise ValueError('scratch mount point is not closed')
+    if not stat.S_ISREG((root/'usr/lib/refugium/secure-scratch').lstat().st_mode):
+        raise ValueError('scratch helper')
+    name = 'refugium-secure-scratch.service'
+    wants = root/'etc/systemd/system/multi-user.target.wants'/name
+    if not wants.is_symlink() or os.readlink(wants) != '../' + name:
+        raise ValueError('scratch service is not enabled')
+    unit = configparser.ConfigParser(interpolation=None, strict=False)
+    unit.read_string((root/'etc/systemd/system'/name).read_text())
+    program = '/usr/lib/refugium/secure-scratch '
+    if (unit['Service']['ExecStart'], unit['Service']['ExecStop']) != (program + 'open', program + 'close'):
+        raise ValueError('scratch service commands')
 
 
 if __name__ == '__main__':
