@@ -33,7 +33,7 @@ The original spec checkpoint `w3-spec-v1` used Debian 13. The current spec revie
 
 ## Encrypted scratch folder
 
-The sitting stick has a folder, `/mnt/secure`, for files that are useful for a short while. It holds 512 MiB (a little less after formatting). It is a filesystem in RAM, encrypted with a random key that is made at boot and never written to a file. The session user owns it.
+The sitting stick has a folder, `/mnt/secure`, for files that are useful for a short while. It takes up to 512 MiB of RAM and holds about 467 MiB of files. It is a filesystem in RAM, encrypted with a random key that is made at boot and never written to a file. The session user owns it.
 
 A system service opens the folder at boot, before the holder session, and closes it at shutdown. Closing destroys the key. Everything in the folder is gone at `close` or power-off. The encrypted bytes may stay in RAM until the computer is powered off.
 

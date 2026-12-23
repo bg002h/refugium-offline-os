@@ -39,12 +39,16 @@ case "$name $*" in
     $FAKE_FAIL_ALSO) echo "fake $name failure" >&2; exit 1 ;;
 esac
 case "$name $1" in
-    "cryptsetup open") : > "$FAKE_ROOT/dev/mapper/securemem"
-        # A cryptsetup waiting on udev has already made the mapping.
-        test "$FAKE_HANG" != open || exec /bin/sleep 30 ;;
-    "cryptsetup close") /bin/rm "$FAKE_ROOT/dev/mapper/securemem" ;;
-    "mount -o") printf '9 1 253:0 / /mnt/secure rw,nosuid,nodev - ext4 /dev/mapper/securemem rw\n' >> "$FAKE_ROOT/proc/self/mountinfo" ;;
-    "umount /mnt/secure") printf '' > "$FAKE_ROOT/proc/self/mountinfo" ;;
+    "cryptsetup open") : > "$FAKE_ROOT/sys/class/block/ram0/holders/dm-0"
+        # A cryptsetup waiting on udev has already made the mapping, but udev has not named it.
+        test "$FAKE_HANG" != open || exec /bin/sleep 30
+        : > "$FAKE_ROOT/dev/mapper/securemem" ;;
+    "cryptsetup close") /bin/rm -f "$FAKE_ROOT/dev/mapper/securemem" "$FAKE_ROOT/sys/class/block/ram0/holders/dm-0" ;;
+    "mount -o") printf '9 1 253:0 / /mnt/secure rw,nosuid,nodev - ext4 /dev/mapper/securemem rw\n' >> "$FAKE_ROOT/proc/self/mountinfo"
+        test "$FAKE_HANG" != mount || exec /bin/sleep 30 ;;
+    "umount /mnt/secure") printf '' > "$FAKE_ROOT/proc/self/mountinfo"
+        # Somebody else (systemd at shutdown) unmounted it first.
+        test "$FAKE_HANG" != umount || exit 32 ;;
 esac
 '''
 
@@ -154,7 +158,18 @@ class Open(Staged):
         self.assertEqual((status, output.getvalue()),
                          (1, 'secure-scratch: cryptsetup open failed; /mnt/secure is not usable.\n'))
         self.assertEqual(self.calls(), [OPEN[0], CLOSE_MAPPING, FLUSH])
-        self.assertFalse((self.root / 'dev/mapper/securemem').exists())
+        self.assertEqual(list((self.root / 'sys/class/block/ram0/holders').iterdir()), [])
+
+    def test_a_mount_that_finished_but_never_returned_is_undone(self):
+        os.environ['FAKE_HANG'] = 'mount'
+        helper = runpy.run_path(str(HELPER))
+        output = io.StringIO()
+        with contextlib.redirect_stderr(output):
+            helper['main'].__globals__['TIMEOUT'] = 1
+            status = helper['main'](['open'], self.root)
+        self.assertEqual((status, output.getvalue()),
+                         (1, 'secure-scratch: mount failed; /mnt/secure is not usable.\n'))
+        self.assertEqual(self.calls(), [*OPEN[:3], UNMOUNT, CLOSE_MAPPING, FLUSH])
 
 
 class Refusals(Staged):
@@ -222,6 +237,17 @@ class Close(Staged):
         os.environ['FAKE_FAIL'] = 'blockdev*'
         self.assertEqual(self.run_helper('close'),
                          (1, 'secure-scratch: blockdev failed; securemem is closed.\n'))
+
+    def test_close_goes_on_when_somebody_else_unmounted_first(self):
+        self.open_then_forget()
+        os.environ['FAKE_HANG'] = 'umount'
+        self.assertEqual(self.run_helper('close'), (0, ''))
+        self.assertEqual(self.calls(), [UNMOUNT, CLOSE_MAPPING, FLUSH])
+
+    def test_close_closes_a_mapping_that_udev_never_named(self):
+        (self.root / 'sys/class/block/ram0/holders/dm-0').touch()
+        self.assertEqual(self.run_helper('close'), (0, ''))
+        self.assertEqual(self.calls(), [CLOSE_MAPPING, FLUSH])
 
     def test_close_with_nothing_open_only_flushes(self):
         self.assertEqual(self.run_helper('close'), (0, ''))
