@@ -1,5 +1,17 @@
 # Refugium Offline OS
 
+> [!CAUTION]
+> **Do not use this system image. You can lose all your bitcoin.**
+>
+> This is an unfinished engineering preview of a system that makes seeds. It has not been audited, it has known, unfixed defects and more that nobody has found
+> yet, and its images are not signed. There is no support and no promise that anything works.
+>
+> - Never enter a real seed phrase, private key or passphrase.
+> - Never keep real bitcoin on a seed it made.
+> - Test seeds on signet or testnet only.
+>
+> The source is public so that it can be read, not so that it can be used.
+
 This repository is named `refugium-offline-os`. It holds the W3 design and engineering work for the offline sitting stick, together with its historical test previews. The Tor-enabled signet node is developed separately in `refugium-online-os`. The signet desktop preview below is a connected test fixture.
 
 - [Signet desktop preview](preview/signet/README.md) contains the running VM configuration, startup services, clipboard viewer and instructions to launch or rebuild the test image.
