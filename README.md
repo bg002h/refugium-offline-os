@@ -35,6 +35,19 @@ The original spec checkpoint `w3-spec-v1` used Debian 13. The current spec revie
 
 The stick's session user may open an RP2350 in BOOTSEL mode, so that `picotool` can write a SeedHammer. A udev rule gives that one USB device (`2e8a:000f`) to the group `plugdev`, which the session carries. The sitting program needs picotool 2.0 or later and says so if it finds an older one. No stick image has been booted with the rule, and no SeedHammer has been written from the stick.
 
+## SeedHammer emulator page
+
+The stick carries the SeedHammer emulator page that a practice serves, in `/usr/share/mr-sitting/emulator/`. It is built before the image, with network access, from the SeedHammer commit and Go version in `image/emulator.lock.json`, by that repository's `cmd/emu/build.sh`:
+
+```sh
+scripts/build-emulator EMULATOR
+scripts/build-rootfs.py sitting-stick WORK --emulator EMULATOR
+```
+
+`EMULATOR` is a folder that does not exist yet. The three files are installed only if each has its recorded SHA-256. Nothing is fetched at boot.
+
+**The page cannot be opened on the stick yet.** The sitting kernel has no TCP/IP (`CONFIG_INET` is off), so a practice cannot serve it, and the image has no web browser. A practice on the stick says that it cannot serve the emulator. No stick image has been built or booted with the page.
+
 ## Encrypted scratch folder
 
 The sitting stick has a folder, `/mnt/secure`, for files that are useful for a short while. It takes up to 512 MiB of RAM and holds about 467 MiB of files. It is a filesystem in RAM, encrypted with a random key that is never written to a file. The session user owns it.

@@ -42,6 +42,6 @@ image/tools/refugium-seed/build .work/seed/refugium-seed
 ```
 
 Pass the resulting binary to `scripts/build-rootfs.py sitting-stick
-WORK --seed-creator BINARY` or pass it as the sixth argument to
+WORK --emulator EMULATOR --seed-creator BINARY` or pass it as the sixth argument to
 `preview/signet/build`. The installer puts a sprout launcher in Weston’s
 desktop panel. The binary requires Wayland, Cairo and xkbcommon.

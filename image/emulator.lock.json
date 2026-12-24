@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/bg002h/seedhammer",
+  "commit": "3f11d13e08ee89471153b96387fd8fe338f25549",
+  "go": "go1.25.10",
+  "files": {
+    "index.html": "863f8aa32596b84954c2f257efc40772b8b99c0588020c0250cb2d57206d0ad9",
+    "wasm_exec.js": "0c949f4996f9a89698e4b5c586de32249c3b69b7baadb64d220073cc04acba14",
+    "emu.wasm": "7ce2a071b83633257dd37f9c85ac55d83350727e88b0dd3b398d5e61b240ea75"
+  }
+}

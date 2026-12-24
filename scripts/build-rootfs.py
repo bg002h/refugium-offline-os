@@ -32,9 +32,14 @@ def main():
     parser.add_argument('--archive-keyring', type=Path,
                         default=Path('/usr/share/keyrings/ubuntu-archive-keyring.gpg'))
     parser.add_argument('--seed-creator', type=Path, help='install a compatible Refugium Seed Creator build')
+    parser.add_argument('--emulator', type=Path, help='the folder scripts/build-emulator wrote (sitting-stick)')
     args = parser.parse_args()
     if args.seed_creator and args.role != 'sitting-stick':
         parser.error('--seed-creator requires the sitting-stick role')
+    if args.emulator and args.role != 'sitting-stick':
+        parser.error('--emulator requires the sitting-stick role')
+    if not args.emulator and args.role == 'sitting-stick':
+        parser.error('the sitting-stick role requires --emulator')
     if os.geteuid() != 0 or subprocess.run(['systemd-detect-virt', '--quiet', '--vm']).returncode:
         parser.error('run as root in a dedicated build VM')
     base = json.loads((ROOT / 'image/base.lock.json').read_text())
@@ -61,6 +66,8 @@ def main():
     write_role_identity(args.work / 'chroot', profile)
     if args.role == 'sitting-stick':
         subprocess.run([ROOT / 'scripts/install-session-memory', args.role, args.work / 'chroot'], check=True)
+        subprocess.run([ROOT / 'scripts/install-emulator', args.work / 'chroot',
+                        args.emulator.resolve(strict=True)], check=True)
         session = args.work / 'chroot/etc/refugium'
         session.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / 'image/session/weston.ini', session / 'weston.ini')

@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Install the pinned SeedHammer emulator page into a prepared, offline image root."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+LOCK = Path(__file__).resolve().parents[1] / 'image/emulator.lock.json'
+# mr-sitting reads the page from here (spec S3 K7.8).
+FOLDER = 'usr/share/mr-sitting/emulator'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('root', type=Path)
+    parser.add_argument('built', type=Path, help='folder that scripts/build-emulator wrote')
+    args = parser.parse_args()
+    root = args.root.resolve(strict=True)
+    if root == Path('/'):
+        parser.error('ROOTFS must not be /')
+    files = {}
+    # Every file is checked before the first one is written; what is written is what was checked.
+    for name, digest in json.loads(LOCK.read_text())['files'].items():
+        try:
+            data = (args.built / name).read_bytes()
+        except FileNotFoundError:
+            data = None
+        if data is None or hashlib.sha256(data).hexdigest() != digest:
+            print(f'{name} differs from image/emulator.lock.json; nothing was installed', file=sys.stderr)
+            return 1
+        files[name] = data
+    folder = root
+    for part in Path(FOLDER).parts:
+        folder /= part
+        if not folder.is_dir():
+            folder.mkdir()
+            folder.chmod(0o755)
+    folder.chmod(0o755)
+    folder.parent.chmod(0o755)
+    for name, data in files.items():
+        (folder / name).write_bytes(data)
+        (folder / name).chmod(0o644)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

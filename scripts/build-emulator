@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Build the pinned SeedHammer emulator page, with network access, before the image is assembled."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+LOCK = Path(__file__).resolve().parents[1] / 'image/emulator.lock.json'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('output', type=Path, help='fresh folder for the three files')
+    args = parser.parse_args()
+    lock = json.loads(LOCK.read_text())
+    args.output.mkdir(exist_ok=False)
+    # The user's own Go settings do not apply. No VCS stamp: it would follow the clone's depth and tags.
+    env = dict(os.environ, GOTOOLCHAIN=lock['go'], GOENV='off', GOFLAGS='-buildvcs=false -mod=readonly',
+               GOWASM='', GOEXPERIMENT='', GOWORK='off')
+    with tempfile.TemporaryDirectory(prefix='emulator-source-') as source:
+        def git(*argv):
+            return subprocess.run(['git', '-C', source, *argv], check=True, capture_output=True, text=True).stdout
+
+        git('init', '--quiet')
+        git('fetch', '--quiet', '--depth=1', lock['repository'], lock['commit'])
+        git('checkout', '--quiet', '--detach', lock['commit'])
+        page = Path(source) / 'cmd/emu'
+        subprocess.run(['sh', page / 'build.sh'], env=env, check=True)
+        for name in lock['files']:
+            shutil.copyfile(page / name, args.output / name)
+    status = 0
+    for name, digest in lock['files'].items():
+        built = hashlib.sha256((args.output / name).read_bytes()).hexdigest()
+        print(f'{built}  {name}')
+        if built != digest:
+            print(f'{name} differs from image/emulator.lock.json', file=sys.stderr)
+            status = 1
+    return status
+
+
+if __name__ == '__main__':
+    sys.exit(main())
