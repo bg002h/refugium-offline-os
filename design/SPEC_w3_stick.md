@@ -4,6 +4,8 @@
 
 ## Image and boot
 
+The sitting kernel needs `CONFIG_BLK_DEV_RAM=y` for scratch storage. A damaged initramfs can therefore trigger a legacy initrd load attempt. Boot tests should check that the session never starts with a damaged image, without assuming one particular kernel diagnostic.
+
 | ID | Contract | Test | Expected observation |
 |---|---|---|---|
 | B01 | Assemble two amd64 images from one Ubuntu 24.04 LTS snapshot covering noble, noble-updates and noble-security and one authenticated Linux source revision, using distinct kernel configurations, package lists, OS identities and artifact names. | profiles | Both role manifests resolve, the stick and node kernels differ, and substituting either kernel for the other fails. |
