@@ -87,3 +87,4 @@ for role, cfg in [('sitting-stick','image/kernel/sitting.config'), ('node','imag
             check(role, root, config.read_text(), cmdline)
 subprocess.run([sys.executable, '-B', repo/'tests/secure-scratch.py'], check=True)
 subprocess.run([sys.executable, '-B', repo/'tests/scratch-controls.py'], check=True)
+subprocess.run([sys.executable, '-B', repo/'tests/bootsel-access.py'], check=True)
