@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 
 def check(root,work,command,require,blocked,component):
@@ -31,7 +32,7 @@ def check(root,work,command,require,blocked,component):
             'sitting kernel cannot provide the encrypted scratch folder')
     applications={'mr','mr-sitting','mr-gui','mr-finalize-sitting','me','picotool'}
     def accepted(names):
-        bundle=work/str(len(names));bundle.mkdir()
+        bundle = Path(tempfile.mkdtemp(prefix="bundle-", dir=work))
         rows=[]
         for name in sorted(names):
             data=name.encode()
@@ -46,5 +47,6 @@ def check(root,work,command,require,blocked,component):
                         '--trusted-digest',hashlib.sha256(manifest.read_bytes()).hexdigest()]).returncode==0
     # mr-sitting starts mr-finalize-sitting from beside itself, so a bundle without it cannot sit.
     require(not accepted(applications-{'mr-finalize-sitting'}),'application roles differ')
+    require(not accepted(applications-{'mr-gui'}),'application roles differ')
     require(accepted(applications),'application roles differ')
     require(set(sitting['applications'])==applications,'application roles differ')
