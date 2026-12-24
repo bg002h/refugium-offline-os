@@ -38,6 +38,11 @@ class BootselAccess(unittest.TestCase):
             root = Path(tmp)
             subprocess.run([REPO / 'scripts/install-session-memory', 'sitting-stick', root], check=True)
             files = sorted((root / 'etc/udev/rules.d').glob('*.rules'))
+            # A later distribution rule would overwrite MODE. Check the staged
+            # filename, since udev sorts rules across directories by basename.
+            bootsel = [f.name for f in files if f.name.endswith("-refugium-bootsel.rules")]
+            self.assertEqual(len(bootsel), 1)
+            self.assertGreater(bootsel[0], "50-udev-default.rules")
             rules = ''.join(path.read_text() for path in files)
             unit = configparser.ConfigParser(interpolation=None, strict=False)
             unit.read(root / 'etc/systemd/system/refugium-session.service')
