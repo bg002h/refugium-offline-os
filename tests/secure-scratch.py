@@ -21,6 +21,7 @@ OPEN = [
     'mount -o nosuid,nodev /dev/mapper/securemem /mnt/secure',
     'chown 1000:1000 /mnt/secure',
     'chmod 700 /mnt/secure',
+    'install -d -m 700 -o 1000 -g 1000 /mnt/secure/tmp',
 ]
 UNMOUNT = 'umount /mnt/secure'
 CLOSE_MAPPING = 'cryptsetup close securemem'
@@ -62,7 +63,7 @@ class Staged(unittest.TestCase):
             (self.root / directory).mkdir(parents=True)
         (self.root / 'sys/class/block/ram0/size').write_text('1048576\n')
         (self.root / 'proc/self/mountinfo').write_text('')
-        for name in ('cryptsetup', 'mkfs.ext4', 'mount', 'umount', 'chown', 'chmod', 'blockdev'):
+        for name in ('cryptsetup', 'mkfs.ext4', 'mount', 'umount', 'chown', 'chmod', 'install', 'blockdev'):
             fake = self.root / 'bin' / name
             fake.write_text(FAKE)
             fake.chmod(0o755)
@@ -130,7 +131,10 @@ class Open(Staged):
         self.assert_fails_closed('chown 1000*', [*OPEN[:4], UNMOUNT, CLOSE_MAPPING, FLUSH], 'chown')
 
     def test_fail_closed_when_chmod_fails(self):
-        self.assert_fails_closed('chmod 700*', [*OPEN, UNMOUNT, CLOSE_MAPPING, FLUSH], 'chmod')
+        self.assert_fails_closed('chmod 700*', [*OPEN[:5], UNMOUNT, CLOSE_MAPPING, FLUSH], 'chmod')
+
+    def test_fail_closed_when_the_temporary_folder_cannot_be_made(self):
+        self.assert_fails_closed('install*', [*OPEN, UNMOUNT, CLOSE_MAPPING, FLUSH], 'install')
 
     def test_fail_closed_when_a_command_is_missing(self):
         (self.root / 'bin/mkfs.ext4').unlink()
@@ -144,7 +148,7 @@ class Open(Staged):
         os.environ['FAKE_FAIL_ALSO'] = 'umount*'
         status, output = self.run_helper('open')
         self.assertEqual(status, 1)
-        self.assertEqual(self.calls(), [*OPEN, UNMOUNT, 'chown 0:0 /mnt/secure', 'chmod 000 /mnt/secure'])
+        self.assertEqual(self.calls(), [*OPEN[:5], UNMOUNT, 'chown 0:0 /mnt/secure', 'chmod 000 /mnt/secure'])
         self.assertEqual(output, 'secure-scratch: chmod failed; /mnt/secure is not usable.\n')
 
     def test_fail_closed_when_a_command_never_returns(self):
@@ -204,7 +208,7 @@ class Refusals(Staged):
     def test_usage(self):
         for argv in ((), ('other',), ('open', 'extra')):
             status, output = self.run_helper(*argv)
-            self.assertEqual((status, output), (2, 'usage: secure-scratch open|close\n'))
+            self.assertEqual((status, output), (2, 'usage: secure-scratch open|close|wipe\n'))
         self.assertEqual(self.calls(), [])
 
 

@@ -2,6 +2,8 @@
 """Launch the sitting in Alacritty at the selected display's logical height."""
 import ctypes
 import os
+from pathlib import Path
+import runpy
 import sys
 
 
@@ -36,12 +38,26 @@ def window_options():
             '-o', 'window.padding.x=4']
 
 
-if len(sys.argv) < 6 or sys.argv[1:4] != ['-e', '/bin/sh', '-c']:
-    sys.exit(2)
-runtime = os.environ.get('XDG_RUNTIME_DIR', '')
-if not os.path.isabs(runtime):
-    sys.exit(2)
-os.environ['TMPDIR'] = runtime
-terminal = '/usr/bin/alacritty'
-os.execv(terminal, [terminal, '--config-file', '/etc/refugium/alacritty.toml',
-                    *window_options(), *sys.argv[1:]])
+def temporary_files(runtime, root=Path('/')):
+    """The encrypted scratch folder's tmp when it is usable, else the runtime folder."""
+    try:
+        scratch = runpy.run_path(str(root/'usr/lib/refugium/scratch-ui'))
+    except OSError:
+        return runtime  # An image without the scratch folder.
+    return scratch['temporary_folder'](root) or runtime
+
+
+def main():
+    if len(sys.argv) < 6 or sys.argv[1:4] != ['-e', '/bin/sh', '-c']:
+        sys.exit(2)
+    runtime = os.environ.get('XDG_RUNTIME_DIR', '')
+    if not os.path.isabs(runtime):
+        sys.exit(2)
+    os.environ['TMPDIR'] = temporary_files(runtime)
+    terminal = '/usr/bin/alacritty'
+    os.execv(terminal, [terminal, '--config-file', '/etc/refugium/alacritty.toml',
+                        *window_options(), *sys.argv[1:]])
+
+
+if __name__ == '__main__':
+    main()

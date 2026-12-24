@@ -1,0 +1,139 @@
+#!/usr/bin/python3 -I
+"""The session user's side of the encrypted scratch folder. Nothing here runs as root.
+
+wipe     the window of the "Wipe scratch folder" panel control
+explain  the window behind the warning in the panel
+session  start the compositor, with the warning in the panel when the folder is unusable"""
+import os
+from pathlib import Path
+import socket
+import stat
+import sys
+
+FOLDER = '/mnt/secure'
+TEMPORARY = FOLDER + '/tmp'
+SOCKET = '/run/refugium-scratch-wipe.sock'
+# Longer than the wipe service may run.
+TIMEOUT = 300
+# The warning's words in the panel: one image cut into tiles (scripts/make-scratch-images.py).
+WARNING_LAUNCHERS = ''.join(
+    f'\n[launcher]\nicon=/usr/share/refugium/scratch/warning-{tile}.png\n'
+    'displayname=No encrypted scratch folder\n'
+    'path=/usr/bin/alacritty --config-file /etc/refugium/alacritty.toml -e /usr/lib/refugium/scratch-ui explain\n'
+    for tile in range(10))
+
+QUESTION = ('Wipe the scratch folder (/mnt/secure)?\n'
+            'Everything in it is lost for good. A new, empty folder is opened.\n'
+            'Only this folder is wiped, not other memory.\n'
+            'Type y and press Enter to wipe. Anything else cancels.')
+CANCELLED = 'Cancelled. Nothing was changed.'
+# One sentence for each word secure-scratch wipe answers, and for no answer.
+ANSWERS = {
+    'wiped': 'Wiped. The scratch folder is new and empty.',
+    'busy': 'Nothing was wiped. The folder could not be unmounted: a program may still have a file open in it '
+            'or be working inside it. Close that program and try again.',
+    'sitting': 'Nothing was wiped. A sitting is running. Finish it or close its window, then try again.',
+    'none': 'There is no scratch folder to wipe. Nothing was changed.',
+    'check-failed': 'Nothing was wiped. The state of the folder could not be checked. Power off to clear memory.',
+    'close-failed': 'Not wiped. The folder is closed to you, but its key may still be in memory. '
+                    'Try again, or power off.',
+    'flush-failed': 'Wiped: the key is destroyed. But a memory buffer could not be flushed and no new folder '
+                    'was opened. Close open terminal windows. Power off to clear memory.',
+    'reopen-failed': 'Wiped. A new folder could not be opened. Temporary files stay in ordinary memory until '
+                     'power-off. Close open terminal windows; new ones use ordinary memory.',
+    'unavailable': 'The wipe control is not available. Nothing was wiped. Power off to clear memory.',
+    'unknown': 'No clear answer from the system. The folder may not be wiped. Power off to clear memory.',
+}
+EXPLANATION = ('The encrypted scratch folder is not available.\n'
+               'Temporary files stay in ordinary memory until power-off.\n'
+               'You can go on with the sitting.')
+CLOSE_WINDOW = 'Press Enter to close this window.'
+
+
+def temporary_folder(root=Path('/')):
+    """TEMPORARY when the encrypted folder is mounted and this user can write to it, else None."""
+    try:
+        rows = (root/'proc/self/mountinfo').read_text().splitlines()
+        if not any(row.split()[4] == FOLDER and row.split(' - ', 1)[1].split()[:2] == ['ext4', '/dev/mapper/securemem']
+                   for row in rows):
+            return None
+        path = root/TEMPORARY.lstrip('/')
+        path.mkdir(mode=0o700, exist_ok=True)
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or not os.access(path, os.W_OK | os.X_OK):
+            return None
+    except (OSError, IndexError):
+        return None
+    return TEMPORARY
+
+
+def ask_to_wipe(root):
+    """The service's word. Connecting is the whole request: nothing is sent."""
+    with socket.socket(socket.AF_UNIX) as connection:
+        connection.settimeout(TIMEOUT)
+        try:
+            connection.connect(str(root/SOCKET.lstrip('/')))
+        except OSError:
+            return 'unavailable'
+        answer = b''
+        try:
+            while part := connection.recv(64):
+                answer += part
+        except OSError:
+            return 'unknown'
+    word = answer.decode(errors='replace').strip()
+    return word if word in ANSWERS else 'unknown'
+
+
+def reply(read):
+    try:
+        return read()
+    except (EOFError, KeyboardInterrupt):
+        return None
+
+
+def wipe(root=Path('/'), read=input):
+    print(QUESTION, flush=True)
+    if reply(read) == 'y':
+        print('Wiping...', flush=True)
+        print(ANSWERS[ask_to_wipe(root)])
+    else:
+        print(CANCELLED)
+    print(CLOSE_WINDOW, flush=True)
+    reply(read)
+
+
+def explain(read=input):
+    print(EXPLANATION)
+    print(CLOSE_WINDOW, flush=True)
+    reply(read)
+
+
+def session(command, root=Path('/')):
+    """Run the compositor. A failure here may cost the warning, never the session."""
+    try:
+        if temporary_folder(root) is None:
+            config = (root/'etc/refugium/weston.ini').read_text()
+            written = Path(os.environ['XDG_RUNTIME_DIR'])/'weston.ini'
+            written.write_text(config + WARNING_LAUNCHERS)
+            command = [f'--config={written}' if part.startswith('--config=') else part for part in command]
+    except Exception as error:
+        print(f'scratch-ui: the warning could not be shown: {error}', file=sys.stderr, flush=True)
+    os.execv(command[0], command)
+
+
+def main(argv):
+    if argv == ['wipe']:
+        wipe()
+    elif argv == ['explain']:
+        explain()
+    elif argv[:1] == ['session'] and argv[1:]:
+        session(argv[1:])
+    else:
+        print('usage: scratch-ui wipe|explain|session COMMAND...', file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

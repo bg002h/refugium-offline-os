@@ -33,11 +33,17 @@ The original spec checkpoint `w3-spec-v1` used Debian 13. The current spec revie
 
 ## Encrypted scratch folder
 
-The sitting stick has a folder, `/mnt/secure`, for files that are useful for a short while. It takes up to 512 MiB of RAM and holds about 467 MiB of files. It is a filesystem in RAM, encrypted with a random key that is made at boot and never written to a file. The session user owns it.
+The sitting stick has a folder, `/mnt/secure`, for files that are useful for a short while. It takes up to 512 MiB of RAM and holds about 467 MiB of files. It is a filesystem in RAM, encrypted with a random key that is never written to a file. The session user owns it.
 
-A system service opens the folder at boot, before the holder session, and closes it at shutdown. Closing destroys the key. Everything in the folder is gone at `close` or power-off. The encrypted bytes may stay in RAM until the computer is powered off.
+A system service opens the folder at boot, before the holder session, and closes it at shutdown. Closing destroys the key. Everything in the folder is gone when it is closed, wiped or powered off. The encrypted bytes may stay in RAM until the computer is powered off.
 
-If the folder cannot be set up, the stick still starts, the service log says so once, and `/mnt/secure` cannot be written to.
+The terminal, and what runs in it, gets `/mnt/secure/tmp` as its temporary folder (`TMPDIR`). The sitting program keeps its own working files where it did before, in the session's runtime folder in ordinary memory.
+
+**Wipe now.** The panel has a control, "Wipe scratch folder". It asks once, then closes the folder, which destroys its key, and opens a new empty one with a new key. It wipes this folder only, not other memory. It does nothing while a sitting runs, or while a program has a file open in the folder or is working inside it. If a step fails, it says so and does not call the folder wiped while its key may still be there.
+
+If the folder cannot be set up, the stick still starts, `/mnt/secure` cannot be written to, the panel shows a warning, and temporary files stay in ordinary memory until power-off.
+
+Any program of the session user can ask for a wipe; it can also delete the files without one. It can ask for nothing else: the request is a connection to one socket, and nothing sent on it is read.
 
 The limits: while the folder is open, somebody who controls the running system or reads its memory can read the files, because the key and recently used file contents are in RAM. The encryption does not make this folder a safe place for seeds.
 

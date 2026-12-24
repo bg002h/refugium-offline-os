@@ -14,7 +14,18 @@ case "$1" in
         ln -sfn "../$scratch" "$root/etc/systemd/system/multi-user.target.wants/$scratch"
         # Nothing can be written here unless the encrypted filesystem is mounted over it.
         test -d "$root/mnt/secure" || mkdir -m 000 "$root/mnt/secure"
-        chmod 000 "$root/mnt/secure" ;;
+        chmod 000 "$root/mnt/secure"
+        # The holder's controls: wipe now, the warning, and the socket behind the wipe.
+        install -Dm0755 "$repo/image/stick/scratch-ui" "$root/usr/lib/refugium/scratch-ui"
+        for image in "$repo"/image/session/scratch-*.png; do
+            name=${image##*/scratch-}
+            install -Dm0644 "$image" "$root/usr/share/refugium/scratch/$name"
+        done
+        for name in refugium-scratch-wipe.socket refugium-scratch-wipe@.service; do
+            install -Dm0644 "$repo/image/session/$name" "$root/etc/systemd/system/$name"
+        done
+        mkdir -p "$root/etc/systemd/system/sockets.target.wants"
+        ln -sfn ../refugium-scratch-wipe.socket "$root/etc/systemd/system/sockets.target.wants/refugium-scratch-wipe.socket" ;;
     signet-preview) unit="$repo/preview/signet/root/etc/systemd/system/refugium-session.service" ;;
     *) exit 2 ;;
 esac
