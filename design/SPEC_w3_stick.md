@@ -4,6 +4,8 @@
 
 ## Image and boot
 
+Before the session starts, `refugium-secure-scratch.service` prepares the encrypted RAM filesystem at `/mnt/secure`. The terminal uses `/mnt/secure/tmp` for temporary files. If preparation fails, keep the mount point unwritable, show a panel warning and continue the session using ordinary RAM for temporary files. A full folder may also cause applications to fall back to ordinary RAM without warning. This optional folder does not replace the required RAM-only session checks.
+
 The sitting kernel needs `CONFIG_BLK_DEV_RAM=y` for scratch storage. A damaged initramfs can therefore trigger a legacy initrd load attempt. Boot tests should check that the session never starts with a damaged image, without assuming one particular kernel diagnostic.
 
 | ID | Contract | Test | Expected observation |
