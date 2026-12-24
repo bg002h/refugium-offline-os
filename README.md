@@ -43,6 +43,8 @@ The stick's session user may open an RP2350 in BOOTSEL mode, so that `picotool` 
 
 The sitting stick has a folder, `/mnt/secure`, for files that are useful for a short while. It takes up to 512 MiB of RAM and holds about 467 MiB of files. It is a filesystem in RAM, encrypted with a random key that is never written to a file. The session user owns it.
 
+A full folder can keep 512 MiB of RAM allocated until power-off, in addition to the image and the session’s locked memory. The minimum RAM requirement has not been measured. Test the full folder alongside a running sitting before setting that minimum.
+
 A system service opens the folder at boot, before the holder session, and closes it at shutdown. Closing destroys the key. Everything in the folder is gone when it is closed, wiped or powered off. The encrypted bytes may stay in RAM until the computer is powered off.
 
 The terminal, and what runs in it, gets `/mnt/secure/tmp` as its temporary folder (`TMPDIR`). The sitting program keeps its own working files where it did before, in the session's runtime folder in ordinary memory.
