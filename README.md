@@ -31,6 +31,10 @@ The dated secure-memory rulings in the coordinator repository govern the stick. 
 
 The original spec checkpoint `w3-spec-v1` used Debian 13. The current spec review checkpoint is `w3-spec-v3`, targeting Ubuntu 24.04 LTS and assigning live satellite reception to the user. The earlier unsigned diagnostic disk and terminal measurements used Debian. The diagnostic deliberately omits a qualified strict helper. The released stick, full wallet journey and physical support matrix still require their own results.
 
+## Practise before you use the stick
+
+Practise first on an ordinary computer with test words, never with real ones: the stick cannot open the SeedHammer practice emulator. You can try the SeedHammer's screens in a web browser at <https://quantoshi.xyz/SH2/>. To practise a sitting on a Linux computer with Rust, run `cargo install --git https://github.com/bg002h/mnemonic-refugium --locked --config net.git-fetch-with-cli=true mr-sitting`, then `mr-sitting practice one-seed` (`mr-sitting practice` alone lists the cases). When it says it cannot serve the emulator, type the word it asks for, and it goes on without steel plates.
+
 ## Writing a SeedHammer
 
 The stick's session user may open an RP2350 in BOOTSEL mode, so that `picotool` can write a SeedHammer. A udev rule gives that one USB device (`2e8a:000f`) to the group `plugdev`, which the session carries. The sitting program needs picotool 2.0 or later and says so if it finds an older one. No stick image has been booted with the rule, and no SeedHammer has been written from the stick.
