@@ -1,0 +1,16 @@
+[Unit]
+Description=Wipe control for the encrypted scratch folder
+
+# The session user has no root. Connecting to this socket is the only thing it may
+# ask for, and that runs one fixed command. Nothing it sends is read.
+[Socket]
+ListenStream=/run/refugium-scratch-wipe.sock
+SocketUser=1000
+SocketGroup=1000
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

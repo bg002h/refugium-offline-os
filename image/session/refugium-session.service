@@ -28,7 +28,7 @@ StandardInput=tty
 StandardOutput=tty
 StandardError=tty
 ExecStartPre=/usr/lib/refugium/preflight.py
-ExecStart=/usr/bin/dbus-run-session -- /usr/bin/weston --socket=wayland-0 --backend=drm --renderer=gl --config=/etc/refugium/weston.ini
+ExecStart=/usr/bin/dbus-run-session -- /usr/lib/refugium/scratch-ui session /usr/bin/weston --socket=wayland-0 --backend=drm --renderer=gl --config=/etc/refugium/weston.ini
 
 [Install]
 WantedBy=graphical.target

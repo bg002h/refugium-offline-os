@@ -73,6 +73,30 @@ def check_scratch(root, settings):
     program = '/usr/lib/refugium/secure-scratch '
     if (unit['Service']['ExecStart'], unit['Service']['ExecStop']) != (program + 'open', program + 'close'):
         raise ValueError('scratch service commands')
+    check_scratch_controls(root)
+
+
+def check_scratch_controls(root):
+    """The wipe socket and its one command, the holder's program and the panel images."""
+    images = [f'usr/share/refugium/scratch/{name}-{tile}.png'
+              for name, tiles in (('wipe', 3), ('warning', 10)) for tile in range(tiles)]
+    for name in ('usr/lib/refugium/scratch-ui', *images):
+        if not stat.S_ISREG((root/name).lstat().st_mode):
+            raise ValueError('scratch controls')
+    system = root/'etc/systemd/system'
+    name = 'refugium-scratch-wipe.socket'
+    wants = system/'sockets.target.wants'/name
+    if not wants.is_symlink() or os.readlink(wants) != '../' + name:
+        raise ValueError('scratch wipe socket is not enabled')
+    listen = configparser.ConfigParser(interpolation=None, strict=False)
+    listen.read_string((system/name).read_text())
+    access = tuple(listen['Socket'][key] for key in ('SocketUser', 'SocketGroup', 'SocketMode'))
+    if access != ('1000', '1000', '0600'):
+        raise ValueError('scratch wipe socket access')
+    service = configparser.ConfigParser(interpolation=None, strict=False)
+    service.read_string((system/'refugium-scratch-wipe@.service').read_text())
+    if service['Service']['ExecStart'] != '/usr/lib/refugium/secure-scratch wipe':
+        raise ValueError('scratch wipe command')
 
 
 if __name__ == '__main__':

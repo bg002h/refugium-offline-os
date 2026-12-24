@@ -63,5 +63,27 @@ for role, cfg in [('sitting-stick','image/kernel/sitting.config'), ('node','imag
                 rejects('missing '+file.name)
                 file.write_bytes(good)
                 file.chmod(0o755 if file != unit else 0o644)
+            system = root/'etc/systemd/system'
+            socket_unit = system/'refugium-scratch-wipe.socket'
+            for file, old, new in ((socket_unit, 'SocketUser=1000', 'SocketUser=0'),
+                                   (socket_unit, 'SocketMode=0600', 'SocketMode=0666'),
+                                   (system/'refugium-scratch-wipe@.service', 'secure-scratch wipe',
+                                    'secure-scratch close')):
+                good = file.read_text()
+                file.write_text(good.replace(old, new))
+                rejects(f'{file.name} {new}')
+                file.write_text(good)
+            wants = system/'sockets.target.wants'/socket_unit.name
+            wants.unlink()
+            rejects('wipe socket not enabled')
+            wants.symlink_to('../'+socket_unit.name)
+            for name in ('usr/lib/refugium/scratch-ui', 'usr/share/refugium/scratch/wipe-0.png',
+                         'usr/share/refugium/scratch/warning-9.png'):
+                file = root/name
+                good = file.read_bytes()
+                file.unlink()
+                rejects('missing '+file.name)
+                file.write_bytes(good)
             check(role, root, config.read_text(), cmdline)
 subprocess.run([sys.executable, '-B', repo/'tests/secure-scratch.py'], check=True)
+subprocess.run([sys.executable, '-B', repo/'tests/scratch-controls.py'], check=True)

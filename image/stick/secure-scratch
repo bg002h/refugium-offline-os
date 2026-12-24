@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
-"""Open or close the encrypted scratch folder held in a RAM disk (/mnt/secure).
+"""Open, close or wipe the encrypted scratch folder held in a RAM disk (/mnt/secure).
 
-cryptsetup reads the throwaway key itself; this program never handles it."""
+cryptsetup reads the throwaway key itself; this program never handles it.
+wipe writes one status word to standard output; everything else goes to standard error."""
 from pathlib import Path
 import subprocess
 import sys
@@ -20,8 +21,14 @@ OPEN = ['cryptsetup', 'open', '--type', 'plain', '--cipher', 'aes-xts-plain64', 
         '--key-file', '/dev/urandom', DEVICE, NAME]
 MKFS = ['mkfs.ext4', '-O', '^has_journal', MAPPING]
 MOUNT = ['mount', '-o', 'nosuid,nodev', MAPPING, MOUNT_POINT]
-CHOWN = ['chown', OWNER, MOUNT_POINT]
 CHMOD = ['chmod', '700', MOUNT_POINT]
+# The terminal's temporary files (see scratch-ui). Made here so that a wipe brings it back.
+TEMPORARY = ['install', '-d', '-m', '700', '-o', '1000', '-g', '1000', MOUNT_POINT + '/tmp']
+# CHOWN hands the folder over and comes last: whoever owns the folder can plant a symlink
+# in it, so root does nothing inside it from then on.
+CHOWN = ['chown', OWNER, MOUNT_POINT]
+# Process names (the kernel keeps 15 characters) that a wipe will not work beside.
+SITTING = {'mr-sitting', 'mr-finalize-sit'}
 UNMOUNT = ['umount', MOUNT_POINT]
 CLOSE = ['cryptsetup', 'close', NAME]
 FLUSH = ['blockdev', '--flushbufs', DEVICE]
@@ -88,7 +95,7 @@ def open_scratch(root):
         return 1
     made_mapping = made_mount = False
     for step, argv in (('cryptsetup open', OPEN), ('mkfs.ext4', MKFS), ('mount', MOUNT),
-                       ('chown', CHOWN), ('chmod', CHMOD)):
+                       ('chmod', CHMOD), ('install', TEMPORARY), ('chown', CHOWN)):
         if not succeeds(argv):
             # A command stopped while waiting may already have made the mapping or the mount.
             # Neither was there before (see refusal), so they are ours to undo.
@@ -100,26 +107,74 @@ def open_scratch(root):
     return 0
 
 
-def close_scratch(root):
+def closing(root):
+    """Unmount, close, flush. Returns the step that failed, or None."""
     # At shutdown systemd unmounts the folder too, so umount may find it already gone.
     if mounted(root) and not succeeds(UNMOUNT) and mounted(root):
         say(f'umount failed; {NAME} is still open.')
-        return 1
+        return 'umount'
     # Closing the mapping destroys the key.
     if held(root) and not succeeds(CLOSE) and held(root):
         say(f'cryptsetup close failed; {NAME} is still open.')
-        return 1
+        return 'close'
     if not succeeds(FLUSH):
         say(f'blockdev failed; {NAME} is closed.')
-        return 1
-    return 0
+        return 'flush'
+    return None
+
+
+def close_scratch(root):
+    return 1 if closing(root) else 0
+
+
+def sitting_runs(root):
+    for name in (root/'proc').glob('[0-9]*/comm'):
+        try:
+            if name.read_text().rstrip('\n') in SITTING:
+                return True
+        except (FileNotFoundError, ProcessLookupError):
+            pass  # The process ended while we looked.
+    return False
+
+
+def wipe(root):
+    """Close the folder and open a new one. Returns the status word."""
+    try:
+        if sitting_runs(root):
+            return 'sitting'
+        if not mounted(root) and not held(root):
+            return 'none'
+    except OSError:
+        return 'check-failed'
+    try:
+        failed = closing(root)
+        if failed == 'umount':
+            return 'busy'
+        # Never "wiped" on a command's word alone: ask the kernel.
+        if failed == 'close' or held(root) or mounted(root):
+            return 'close-failed'
+    except OSError:
+        return 'unknown'
+    if failed == 'flush':
+        return 'flush-failed'
+    try:
+        return 'reopen-failed' if open_scratch(root) else 'wiped'
+    except OSError:
+        return 'reopen-failed'
+
+
+def wipe_scratch(root):
+    word = wipe(root)
+    say('wipe: ' + word)
+    print(word, flush=True)
+    return 0 if word == 'wiped' else 1
 
 
 def main(argv, root=Path('/')):
-    operations = {('open',): open_scratch, ('close',): close_scratch}
+    operations = {('open',): open_scratch, ('close',): close_scratch, ('wipe',): wipe_scratch}
     operation = operations.get(tuple(argv))
     if not operation:
-        print('usage: secure-scratch open|close', file=sys.stderr)
+        print('usage: secure-scratch open|close|wipe', file=sys.stderr)
         return 2
     return operation(root)
 

@@ -1,0 +1,14 @@
+[Unit]
+Description=Wipe the encrypted scratch folder
+After=refugium-secure-scratch.service
+CollectMode=inactive-or-failed
+
+# No sandboxing option may be added: a private mount namespace would unmount only a copy.
+[Service]
+Type=oneshot
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+TimeoutStartSec=240
+ExecStart=/usr/lib/refugium/secure-scratch wipe
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
