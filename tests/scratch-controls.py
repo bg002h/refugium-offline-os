@@ -128,7 +128,7 @@ class Wipe(Staged):
     def test_wipe_fails_closed_when_the_new_folder_cannot_be_opened(self):
         for pattern, undone in (('cryptsetup open*', OPEN[:1]),
                                 ('mkfs.ext4*', [*OPEN[:2], CLOSE_MAPPING, FLUSH]),
-                                ('install*', [*OPEN, UNMOUNT, CLOSE_MAPPING, FLUSH])):
+                                ('install*', [*OPEN[:5], UNMOUNT, CLOSE_MAPPING, FLUSH])):
             with self.subTest(pattern):
                 os.environ['FAKE_FAIL'] = 'nothing'
                 self.opened()

@@ -21,10 +21,12 @@ OPEN = ['cryptsetup', 'open', '--type', 'plain', '--cipher', 'aes-xts-plain64', 
         '--key-file', '/dev/urandom', DEVICE, NAME]
 MKFS = ['mkfs.ext4', '-O', '^has_journal', MAPPING]
 MOUNT = ['mount', '-o', 'nosuid,nodev', MAPPING, MOUNT_POINT]
-CHOWN = ['chown', OWNER, MOUNT_POINT]
 CHMOD = ['chmod', '700', MOUNT_POINT]
 # The terminal's temporary files (see scratch-ui). Made here so that a wipe brings it back.
 TEMPORARY = ['install', '-d', '-m', '700', '-o', '1000', '-g', '1000', MOUNT_POINT + '/tmp']
+# CHOWN hands the folder over and comes last: whoever owns the folder can plant a symlink
+# in it, so root does nothing inside it from then on.
+CHOWN = ['chown', OWNER, MOUNT_POINT]
 # Process names (the kernel keeps 15 characters) that a wipe will not work beside.
 SITTING = {'mr-sitting', 'mr-finalize-sit'}
 UNMOUNT = ['umount', MOUNT_POINT]
@@ -93,7 +95,7 @@ def open_scratch(root):
         return 1
     made_mapping = made_mount = False
     for step, argv in (('cryptsetup open', OPEN), ('mkfs.ext4', MKFS), ('mount', MOUNT),
-                       ('chown', CHOWN), ('chmod', CHMOD), ('install', TEMPORARY)):
+                       ('chmod', CHMOD), ('install', TEMPORARY), ('chown', CHOWN)):
         if not succeeds(argv):
             # A command stopped while waiting may already have made the mapping or the mount.
             # Neither was there before (see refusal), so they are ours to undo.
