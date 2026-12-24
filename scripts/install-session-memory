@@ -25,7 +25,10 @@ case "$1" in
             install -Dm0644 "$repo/image/session/$name" "$root/etc/systemd/system/$name"
         done
         mkdir -p "$root/etc/systemd/system/sockets.target.wants"
-        ln -sfn ../refugium-scratch-wipe.socket "$root/etc/systemd/system/sockets.target.wants/refugium-scratch-wipe.socket" ;;
+        ln -sfn ../refugium-scratch-wipe.socket "$root/etc/systemd/system/sockets.target.wants/refugium-scratch-wipe.socket"
+        # The session user's picotool must be able to open a SeedHammer in BOOTSEL.
+        rules=60-refugium-bootsel.rules
+        install -Dm0644 "$repo/image/stick/$rules" "$root/etc/udev/rules.d/$rules" ;;
     signet-preview) unit="$repo/preview/signet/root/etc/systemd/system/refugium-session.service" ;;
     *) exit 2 ;;
 esac

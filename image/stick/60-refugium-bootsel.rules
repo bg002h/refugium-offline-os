@@ -1,0 +1,2 @@
+# A SeedHammer in BOOTSEL mode (the RP2350 boot ROM): let the session user's picotool open it.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2e8a", ATTR{idProduct}=="000f", MODE="0660", GROUP="plugdev"
