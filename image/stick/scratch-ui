@@ -3,12 +3,14 @@
 
 wipe     the window of the "Wipe scratch folder" panel control
 explain  the window behind the warning in the panel
-session  start the compositor, with the warning in the panel when the folder is unusable"""
+session  say how the keyboard is read, then start the compositor, with the warning in the panel when the
+         folder is unusable"""
 import os
 from pathlib import Path
 import socket
 import stat
 import sys
+import termios
 
 FOLDER = '/mnt/secure'
 TEMPORARY = FOLDER + '/tmp'
@@ -48,6 +50,12 @@ EXPLANATION = ('The encrypted scratch folder is not available.\n'
                'Temporary files stay in ordinary memory until power-off.\n'
                'You can go on with the sitting.')
 CLOSE_WINDOW = 'Press Enter to close this window.'
+KEYBOARD = ('This system reads every keyboard as a US keyboard.\n'
+            'On another keyboard some keys give other letters or signs than their labels show.\n'
+            'A passphrase you type hidden would then not be the one you wrote down.\n'
+            'Do not use the right Alt key (AltGr): the programs do not read it as this screen does.\n'
+            'Type some keys and press Enter to see what they give. Do not type a passphrase or seed here.\n'
+            'Press Enter on an empty line to start.')
 
 
 def temporary_folder(root=Path('/')):
@@ -109,6 +117,51 @@ def explain(read=input):
     reply(read)
 
 
+def restart_output(terminal):
+    """Let a held screen go: stop the output and start it again, which also ends a Scroll Lock hold."""
+    termios.tcflow(terminal, termios.TCOOFF)
+    termios.tcflow(terminal, termios.TCOON)
+
+
+def console(echo):
+    """Set the terminal for the notice (echo) and for the time after it (no echo), and drop keys not yet read.
+    A key then raises no signal, and no key except Scroll Lock can hold the screen. A signal from the terminal
+    would reach the whole session, not only this program."""
+    try:
+        terminal = sys.stdin.fileno()
+        restart_output(terminal)
+        mode = termios.tcgetattr(terminal)
+        mode[0] = mode[0] & ~(termios.IXON | termios.INLCR | termios.IGNCR) | termios.ICRNL
+        mode[3] = (mode[3] | termios.ICANON) & ~(termios.ISIG | termios.ECHO | termios.ECHONL)
+        if echo:
+            mode[3] |= termios.ECHO | termios.ECHOE | termios.ECHOK | termios.ECHOCTL
+        termios.tcsetattr(terminal, termios.TCSAFLUSH, mode)
+    except (AttributeError, OSError, ValueError, termios.error):
+        pass  # no terminal to set
+
+
+def keyboard(read=input):
+    """Say which layout is read, and show what the keys give, until an empty line. Never costs the session.
+
+    Nothing typed here is kept, printed by this program or named in a message, and the echo stays off after."""
+    try:
+        console(echo=True)
+        print('\033[H\033[2J' + KEYBOARD, flush=True)
+        while True:
+            try:
+                if not reply(read):
+                    break
+            except UnicodeDecodeError:
+                pass  # that line is read and gone; wait for the next
+    except (Exception, KeyboardInterrupt):
+        pass
+    try:
+        console(echo=False)
+        print('\033[H\033[2J\033[3J', end='', flush=True)
+    except (Exception, KeyboardInterrupt):
+        pass
+
+
 def session(command, root=Path('/')):
     """Run the compositor. A failure here may cost the warning, never the session."""
     try:
@@ -128,6 +181,7 @@ def main(argv):
     elif argv == ['explain']:
         explain()
     elif argv[:1] == ['session'] and argv[1:]:
+        keyboard(input)
         session(argv[1:])
     else:
         print('usage: scratch-ui wipe|explain|session COMMAND...', file=sys.stderr)

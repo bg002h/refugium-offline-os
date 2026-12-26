@@ -2,15 +2,21 @@
 and the terminal's temporary files. No privileged command runs here."""
 import configparser
 import contextlib
+import fcntl
 import io
 import os
 from pathlib import Path
+import pty
 import runpy
+import select
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
+import termios
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -278,6 +284,57 @@ class Holder(unittest.TestCase):
         command, run = self.session()
         self.assertEqual(run, [('/usr/bin/weston', command)])
 
+    def test_the_session_says_which_keyboard_is_read_before_it_starts(self):
+        shown = []
+        out = io.StringIO()
+        # The stand-in for stdin keeps the program's hands off the terminal the tests are run from.
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(sys, 'stdin', io.StringIO()), \
+                mock.patch('builtins.input', side_effect=['yz', '']), \
+                mock.patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.root / 'run')), \
+                mock.patch.object(os, 'execv', lambda *_: shown.append(out.getvalue())):
+            self.ui['main'](['session', '/usr/bin/weston'])
+        self.assertEqual(len(shown), 1)
+        self.assertIn('This system reads every keyboard as a US keyboard.', shown[0])
+        # The console the notice runs on reads right Alt as AltGr; the session's keymap reads it as Alt.
+        self.assertIn('Do not use the right Alt key (AltGr)', shown[0])
+        self.assertIn('Do not use the right Alt key (AltGr)', (REPO / 'README.md').read_text())
+
+    def test_no_failure_of_the_notice_costs_the_session(self):
+        class Gone(io.StringIO):
+            def write(self, text):
+                raise OSError(5, 'Input/output error')
+
+        for name, out, answer in (('lost input', io.StringIO(), OSError(5, 'Input/output error')),
+                                  ('closed input', io.StringIO(), ValueError('I/O operation on closed file.')),
+                                  ('no input', io.StringIO(), RuntimeError('input(): lost sys.stdin')),
+                                  ('no screen', Gone(), '')):
+            with self.subTest(name):
+                started = []
+                read = mock.Mock(side_effect=[answer, AssertionError('asked again')])
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), \
+                        mock.patch.object(sys, 'stdin', io.StringIO()), \
+                        mock.patch('builtins.input', read), \
+                        mock.patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.root / 'run')), \
+                        mock.patch.object(os, 'execv', lambda *_: started.append(True)):
+                    self.ui['main'](['session', '/usr/bin/weston'])
+                self.assertEqual(started, [True])
+                self.assertLessEqual(read.call_count, 1)
+
+    def test_a_screen_held_still_is_let_go(self):
+        master, terminal = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, terminal)
+        os.write(master, b'\x13')  # the terminal's own stop, which is the state Scroll Lock leaves
+        os.set_blocking(terminal, False)
+        end = time.monotonic() + 10
+        while select.select([], [terminal], [], 0)[1] and time.monotonic() < end:  # the key is taken in the background
+            time.sleep(0.01)
+        with self.assertRaises(BlockingIOError):
+            os.write(terminal, b'x')
+        self.ui['restart_output'](terminal)
+        self.assertEqual(os.write(terminal, b'x'), 1)
+
     def emulator(self, installed=True):
         (self.root / 'usr/lib/refugium').mkdir(parents=True, exist_ok=True)
         if installed:
@@ -294,6 +351,78 @@ class Holder(unittest.TestCase):
 
     def test_the_terminal_keeps_the_runtime_folder_without_the_scratch_program(self):
         self.assertEqual(self.emulator(installed=False), '/run/user/1000')
+
+
+# Stands where dbus-run-session stands: it leads the terminal's session and waits for the program.
+LEADER = ('import signal, subprocess, sys\n'
+          'signal.signal(signal.SIGINT, signal.SIG_DFL)\n'
+          'sys.exit(subprocess.call(sys.argv[1:]))\n')
+ASKED = b'Press Enter on an empty line to start.'
+CLEAR = b'\x1b[H\x1b[2J\x1b[3J'
+
+
+class Console(unittest.TestCase):
+    """The keyboard notice on a terminal of its own, as the unit's TTYPath gives the session one."""
+
+    def start(self, ahead=b''):
+        master, terminal = pty.openpty()
+        self.addCleanup(os.close, master)
+        if ahead:
+            os.write(master, ahead)
+        process = subprocess.Popen(
+            [sys.executable, '-I', '-B', '-c', LEADER, sys.executable, '-I', '-B', str(UI), 'session',
+             '/bin/sh', '-c', 'echo SESSION; stty -a; echo END'],
+            stdin=terminal, stdout=terminal, stderr=terminal, start_new_session=True,
+            preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
+        os.close(terminal)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        self.master, self.screen = master, b''
+        return process
+
+    def shown(self, text):
+        """Read the screen until text stands on it."""
+        end = time.monotonic() + 10
+        while text not in self.screen:
+            part = b''
+            if select.select([self.master], [], [], max(0, end - time.monotonic()))[0]:
+                try:
+                    part = os.read(self.master, 4096)
+                except OSError:
+                    pass
+            if not part:
+                self.fail(f'{text!r} was never shown; the screen got {self.screen!r}')
+            self.screen += part
+
+    def test_no_key_at_the_notice_stops_the_session_or_the_screen(self):
+        # Ctrl+C, Ctrl+\, Ctrl+Z, Ctrl+S, Ctrl+D, Ctrl+Space, escape sequences, bytes that are no text,
+        # and the line editing keys.
+        for keys in (b'\x03', b'\x1c', b'\x1a', b'\x13', b'\x04', b'\x00', b'\x1b[A\x1bc\x1b]P0ff0000',
+                     b'\xff\xfe', b'ab\x15\x7f\x17'):
+            with self.subTest(keys):
+                process = self.start()
+                self.shown(ASKED)
+                os.write(self.master, keys + b'\r')
+                os.write(self.master, b'\r')
+                self.shown(b'END')
+                self.assertEqual(process.wait(10), 0)
+
+    def test_no_typed_key_stays_on_the_screen_or_goes_on_to_the_session(self):
+        process = self.start(ahead=b'ahead\r\r')
+        self.shown(ASKED)
+        with self.assertRaises(subprocess.TimeoutExpired):  # keys pressed before the notice do not answer it
+            process.wait(0.5)
+        os.write(self.master, b'yebra\r')
+        with self.assertRaises(subprocess.TimeoutExpired):  # a line with keys on it does not start the session
+            process.wait(0.5)
+        os.write(self.master, b'\r')
+        self.shown(b'END')
+        tried, after = self.screen.split(ASKED, 1)[1].split(CLEAR)
+        self.assertIn(b'yebra', tried)
+        self.assertNotIn(b'yebra', after)
+        self.assertNotIn(b'ahead', self.screen.split(b'\x1b[H\x1b[2J', 1)[1])
+        for setting in (b'-echo', b'-isig', b'-ixon'):
+            self.assertIn(setting, after.split())
 
 
 def png(path):
@@ -341,6 +470,12 @@ class Controls(unittest.TestCase):
         self.assertIn(launchers('wipe', 3, 'Wipe scratch folder', 'wipe'), config)
         self.assertEqual(config.count('scratch-ui'), 3)
         self.assertNotIn('warning', config)
+
+    def test_no_key_takes_a_picture_or_a_film_of_the_screen(self):
+        config = configparser.ConfigParser(interpolation=None, strict=False)
+        config.read_string((REPO / 'image/session/weston.ini').read_text())
+        # Weston's picture and film shortcuts need a Super key; this keymap gives none.
+        self.assertEqual(config.get('keyboard', 'keymap_options', fallback=None), 'lv3:win_switch')
 
     def test_the_session_starts_through_the_scratch_program_after_preflight(self):
         unit = (REPO / 'image/session/refugium-session.service').read_text().splitlines()
