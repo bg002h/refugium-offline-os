@@ -1,6 +1,7 @@
 """Component rows for the encrypted RAM scratch folder. No privileged command runs here:
 every system command is a fake on PATH and the helper is pointed at a staged root."""
 import configparser
+from unittest import mock
 import contextlib
 import io
 import json
@@ -92,6 +93,13 @@ class Staged(unittest.TestCase):
 
 
 class Open(Staged):
+    def test_commands_do_not_read_the_session_input(self):
+        with mock.patch.object(subprocess, 'run', wraps=subprocess.run) as commands:
+            self.assertEqual(self.run_helper('open'), (0, ''))
+        self.assertTrue(commands.call_args_list)
+        for call in commands.call_args_list:
+            self.assertEqual(call.kwargs.get('stdin'), subprocess.DEVNULL)
+
     def test_open_runs_the_exact_option_list(self):
         status, output = self.run_helper('open')
         self.assertEqual((status, output), (0, ''))
@@ -188,6 +196,11 @@ class Open(Staged):
 
 
 class Refusals(Staged):
+    def test_missing_mount_information_stops_before_open(self):
+        (self.root / 'proc/self/mountinfo').unlink()
+        self.refused('/dev/ram0 could not be checked; /mnt/secure is not usable.')
+
+
     def refused(self, line):
         status, output = self.run_helper('open')
         self.assertEqual(status, 1)
@@ -296,6 +309,8 @@ class Image(unittest.TestCase):
         self.assertEqual(service['ExecStart'], '/usr/lib/refugium/secure-scratch open')
         self.assertEqual(service['ExecStop'], '/usr/lib/refugium/secure-scratch close')
         # A oneshot service has no start limit by default, and the session waits for this one.
+        self.assertEqual(service.get('User', 'root'), 'root')
+        self.assertEqual(service['Environment'], 'PATH=/usr/sbin:/usr/bin:/sbin:/bin')
         self.assertEqual(service['TimeoutStartSec'], '120')
         self.assertEqual(unit['Unit']['Before'], 'refugium-session.service')
         self.assertNotIn('defaultdependencies', unit['Unit'])
@@ -304,6 +319,14 @@ class Image(unittest.TestCase):
         self.assertNotIn(f'Requires={UNIT}', session)
         self.assertTrue([l for l in session if l.startswith('After=') and UNIT in l.split()])
 
+    def test_installer_closes_an_existing_mount_point(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            point = root / 'mnt/secure'
+            point.mkdir(parents=True, mode=0o700)
+            subprocess.run([REPO / 'scripts/install-session-memory', 'sitting-stick', root], check=True)
+            self.assertEqual(point.lstat().st_mode, 0o040000)
+
     def test_installer_stages_helper_service_and_closed_mount_point(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -311,6 +334,8 @@ class Image(unittest.TestCase):
             point = (root / 'mnt/secure').lstat()
             self.assertEqual(point.st_mode, 0o040000)
             helper = root / 'usr/lib/refugium/secure-scratch'
+            for program in (helper, helper.with_name('scratch-ui')):
+                self.assertEqual(program.read_bytes().splitlines()[0], b'#!/usr/bin/python3 -I')
             self.assertEqual(helper.read_bytes(), HELPER.read_bytes())
             self.assertEqual(helper.stat().st_mode & 0o777, 0o755)
             self.assertEqual((root / 'etc/systemd/system' / UNIT).read_bytes(),

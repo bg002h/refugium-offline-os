@@ -1,6 +1,8 @@
 """Stage each role using the image installer; each single-setting mutation must fail."""
 import hashlib
+import os
 import runpy
+from unittest import mock
 import subprocess
 import sys
 import tempfile
@@ -68,6 +70,9 @@ for role, cfg in [('sitting-stick','image/kernel/sitting.config'), ('node','imag
             rejects('missing mr-sitting')
             record.unlink()
             point = root/'mnt/secure'
+            for identity in ('geteuid', 'getegid'):
+                with mock.patch.object(os, identity, return_value=getattr(os, identity)() + 1):
+                    rejects('scratch folder identity mismatch ' + identity)
             point.chmod(0o700)
             rejects('writable scratch mount point')
             point.chmod(0)
@@ -84,7 +89,9 @@ for role, cfg in [('sitting-stick','image/kernel/sitting.config'), ('node','imag
                 file.chmod(0o755 if file != unit else 0o644)
             system = root/'etc/systemd/system'
             socket_unit = system/'refugium-scratch-wipe.socket'
-            for file, old, new in ((socket_unit, 'SocketUser=1000', 'SocketUser=0'),
+            for file, old, new in ((unit, 'secure-scratch open', 'secure-scratch close'),
+                                   (unit, 'secure-scratch close', 'secure-scratch open'),
+                                   (socket_unit, 'SocketUser=1000', 'SocketUser=0'),
                                    (socket_unit, 'SocketMode=0600', 'SocketMode=0666'),
                                    (system/'refugium-scratch-wipe@.service', 'secure-scratch wipe',
                                     'secure-scratch close')):
