@@ -64,6 +64,8 @@ The terminal, and what runs in it, gets `/mnt/secure/tmp` as its temporary folde
 
 When the scratch folder is full, a program may silently use ordinary memory instead. For example, Python can choose `/tmp` when it cannot create a temporary file in `TMPDIR`.
 
+The panel warning reflects startup. Open the warning or “Wipe scratch folder” to check current availability and space. You can cancel without wiping. Neither window can tell where an application has already put its files.
+
 **Wipe now.** The panel has a control, "Wipe scratch folder". It asks once, then closes the folder, which destroys its key, and opens a new empty one with a new key. It wipes this folder only, not other memory. It does nothing while a sitting runs, or while a program has a file open in the folder or is working inside it. If a step fails, it says so and does not call the folder wiped while its key may still be there.
 
 If the folder cannot be set up, the stick still starts, `/mnt/secure` cannot be written to, the panel shows a warning, and temporary files stay in ordinary memory until power-off.

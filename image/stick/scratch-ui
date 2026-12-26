@@ -58,7 +58,7 @@ KEYBOARD = ('This system reads every keyboard as a US keyboard.\n'
             'Press Enter on an empty line to start.')
 
 
-def temporary_folder(root=Path('/')):
+def temporary_folder(root=Path('/'), *, create=True):
     """TEMPORARY when the encrypted folder is mounted and this user can write to it, else None."""
     try:
         rows = (root/'proc/self/mountinfo').read_text().splitlines()
@@ -66,7 +66,8 @@ def temporary_folder(root=Path('/')):
                    for row in rows):
             return None
         path = root/TEMPORARY.lstrip('/')
-        path.mkdir(mode=0o700, exist_ok=True)
+        if create:
+            path.mkdir(mode=0o700, exist_ok=True)
         info = path.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or not os.access(path, os.W_OK | os.X_OK):
             return None
@@ -100,7 +101,25 @@ def reply(read):
         return None
 
 
+def folder_warning(root):
+    """Recheck at each panel action. The launcher itself was drawn at startup."""
+    folder = temporary_folder(root, create=False)
+    if folder is None:
+        return EXPLANATION
+    try:
+        space = os.statvfs(root / folder.lstrip('/'))
+    except OSError:
+        return 'Scratch space could not be checked. Temporary files may be in ordinary memory.'
+    if space.f_bavail == 0 or (space.f_files > 0 and space.f_favail == 0):
+        return ('The scratch folder is full. Programs may put temporary files in ordinary memory. '
+                'Wiping this folder leaves those files in memory.')
+    return None
+
+
 def wipe(root=Path('/'), read=input):
+    warning = folder_warning(root)
+    if warning:
+        print(warning)
     print(QUESTION, flush=True)
     if reply(read) == 'y':
         print('Wiping...', flush=True)
@@ -111,8 +130,9 @@ def wipe(root=Path('/'), read=input):
     reply(read)
 
 
-def explain(read=input):
-    print(EXPLANATION)
+def explain(read=input, root=Path('/')):
+    print(folder_warning(root) or
+          'The scratch folder is available again. Earlier temporary files may still be in ordinary memory.')
     print(CLOSE_WINDOW, flush=True)
     reply(read)
 

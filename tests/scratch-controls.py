@@ -166,6 +166,7 @@ class Holder(unittest.TestCase):
         for directory in ('proc/self', 'mnt/secure', 'run', 'etc/refugium'):
             (self.root / directory).mkdir(parents=True)
         (self.root / 'proc/self/mountinfo').write_text(ROW)
+        (self.root / 'mnt/secure/tmp').mkdir(mode=0o700)
         self.ui = runpy.run_path(str(UI))
 
     def serve(self, reply):
@@ -235,13 +236,48 @@ class Holder(unittest.TestCase):
                 self.assertIn(ANSWERS['unknown'] + '\n', output)
                 self.assertNotIn('Wiped', output)
 
+    def test_cancel_does_not_create_a_missing_folder(self):
+        tmp = self.root / 'mnt/secure/tmp'
+        tmp.rmdir()
+        output, _ = self.window(['n', ''])
+        self.assertIn('Cancelled. Nothing was changed.', output)
+        self.assertFalse(tmp.exists())
+
+    def test_warning_rechecks_after_recovery(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.ui['explain'](lambda *_: '', self.root)
+        self.assertIn('The scratch folder is available again.', out.getvalue())
+        self.assertNotIn(EXPLAIN, out.getvalue())
+
+    def test_wipe_panel_checks_before_asking_even_if_startup_succeeded(self):
+        from unittest.mock import patch
+        for field in ('f_bavail', 'f_favail'):
+            with self.subTest(field=field), patch.object(os, 'statvfs') as space:
+                space.return_value.f_files = 128
+                space.return_value.f_bavail = space.return_value.f_favail = 1
+                setattr(space.return_value, field, 0)
+                output, _ = self.window(['n', ''])
+                self.assertIn('The scratch folder is full.', output)
+                self.assertIn('ordinary memory', output)
+                self.assertIn('Cancelled. Nothing was changed.', output)
+        with patch.object(os, 'statvfs', side_effect=OSError):
+            output, _ = self.window(['n', ''])
+            self.assertIn('Scratch space could not be checked.', output)
+        (self.root / 'proc/self/mountinfo').write_text('')
+        output, _ = self.window(['n', ''])
+        self.assertIn('The encrypted scratch folder is not available.', output)
+        self.assertIn('Cancelled. Nothing was changed.', output)
+
     def test_the_warning_explains_and_waits(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.ui['explain'](lambda *_: '')
+            (self.root/'proc/self/mountinfo').write_text('')
+            self.ui['explain'](lambda *_: '', self.root)
         self.assertEqual(out.getvalue(), EXPLAIN + 'Press Enter to close this window.\n')
 
     def test_the_folder_is_usable_only_when_the_mapping_is_mounted_and_writable(self):
+        (self.root / 'mnt/secure/tmp').rmdir()
         folder = self.ui['temporary_folder']
         self.assertEqual(folder(self.root), '/mnt/secure/tmp')
         self.assertEqual((self.root / 'mnt/secure/tmp').stat().st_mode & 0o777, 0o700)
