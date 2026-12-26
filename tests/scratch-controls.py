@@ -296,6 +296,9 @@ class Holder(unittest.TestCase):
             self.ui['main'](['session', '/usr/bin/weston'])
         self.assertEqual(len(shown), 1)
         self.assertIn('This system reads every keyboard as a US keyboard.', shown[0])
+        # The console the notice runs on reads right Alt as AltGr; the session's keymap reads it as Alt.
+        self.assertIn('Do not use the right Alt key (AltGr)', shown[0])
+        self.assertIn('Do not use the right Alt key (AltGr)', (REPO / 'README.md').read_text())
 
     def test_no_failure_of_the_notice_costs_the_session(self):
         class Gone(io.StringIO):
@@ -410,6 +413,8 @@ class Console(unittest.TestCase):
         with self.assertRaises(subprocess.TimeoutExpired):  # keys pressed before the notice do not answer it
             process.wait(0.5)
         os.write(self.master, b'yebra\r')
+        with self.assertRaises(subprocess.TimeoutExpired):  # a line with keys on it does not start the session
+            process.wait(0.5)
         os.write(self.master, b'\r')
         self.shown(b'END')
         tried, after = self.screen.split(ASKED, 1)[1].split(CLEAR)

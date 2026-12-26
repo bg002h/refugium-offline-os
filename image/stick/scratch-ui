@@ -53,6 +53,7 @@ CLOSE_WINDOW = 'Press Enter to close this window.'
 KEYBOARD = ('This system reads every keyboard as a US keyboard.\n'
             'On another keyboard some keys give other letters or signs than their labels show.\n'
             'A passphrase you type hidden would then not be the one you wrote down.\n'
+            'Do not use the right Alt key (AltGr): the programs do not read it as this screen does.\n'
             'Type some keys and press Enter to see what they give. Do not type a passphrase or seed here.\n'
             'Press Enter on an empty line to start.')
 
@@ -124,8 +125,8 @@ def restart_output(terminal):
 
 def console(echo):
     """Set the terminal for the notice (echo) and for the time after it (no echo), and drop keys not yet read.
-    A key then raises no signal and cannot hold the screen. A signal from the terminal would reach the whole
-    session, not only this program."""
+    A key then raises no signal, and no key except Scroll Lock can hold the screen. A signal from the terminal
+    would reach the whole session, not only this program."""
     try:
         terminal = sys.stdin.fileno()
         restart_output(terminal)
