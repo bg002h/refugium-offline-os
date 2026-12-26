@@ -72,12 +72,15 @@ def check(root, work, command, require, blocked, component):
     row='8 1 253:0 / /mnt/secure rw,nosuid,nodev,relatime shared:5 - ext4 /dev/mapper/securemem rw\n'
     m.write_text(mounts+row)
     require(seen() is None,'encrypted scratch folder refused')
-    for old,new in (('/mnt/secure ','/mnt/other '),(' ext4 ',' vfat '),('/dev/mapper/securemem','/dev/sda1'),
+    m.write_text(mounts+row+row)
+    require(seen() is not None,'stacked scratch mounts passed')
+    for old,new in (('253:0 / ', '253:0 /part/ '),('/mnt/secure ','/mnt/other '),(' ext4 ',' vfat '),('/dev/mapper/securemem','/dev/sda1'),
                     ('rw,nosuid,nodev','rw,nodev'),('rw,nosuid,nodev','rw,nosuid'),('253:0','8:1')):
         m.write_text(mounts+row.replace(old,new,1))
         require(seen()==mod.STORAGE,'unexpected scratch mount passed: '+new)
     m.write_text(mounts+row)
-    for name,bad in (('dm/name','other\n'),('dm/uuid','CRYPT-LUKS2-0-securemem\n'),('dm/uuid','LVM-x\n')):
+    for name,bad in (('dm/name','other\n'),('dm/uuid','CRYPT-LUKS2-0-securemem\n'),('dm/uuid','LVM-x\n'),
+                     ('dm/uuid','CRYPT-PLAIN-other\n')):
         good=(mapping/name).read_text();(mapping/name).write_text(bad)
         require(seen()==mod.STORAGE,'unencrypted scratch mapping passed');(mapping/name).write_text(good)
     (mapping/'slaves/sda1').mkdir()

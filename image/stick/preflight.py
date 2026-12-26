@@ -26,7 +26,7 @@ def mount_table(file):
         path=fields[4].replace('\\040',' ').replace('\\011','\t').replace('\\012','\n').replace('\\134','\\')
         if path in mounts:
             raise ValueError('stacked mounts on one mount point')
-        mounts[path]=(filesystem,set(fields[5].split(',')),source,fields[2])
+        mounts[path]=(filesystem,set(fields[5].split(',')),source,fields[2],fields[3])
     return mounts
 
 
@@ -44,13 +44,13 @@ def scratch_ok(root,fs,opts,source,dev):
         return False
     block=root/'sys/dev/block'/dev
     return ((block/'dm/name').read_text().strip()=='securemem'
-            and (block/'dm/uuid').read_text().startswith('CRYPT-PLAIN-')
+            and (block/'dm/uuid').read_text().rstrip('\n')=='CRYPT-PLAIN-securemem'
             and [p.name for p in (block/'slaves').iterdir()]==['ram0'])
 
 
 def storage_ok(root,runtime,uid,mounts):
     # Root is a read-only squashfs. Writable home, temporary and runtime are separate tmpfs mounts.
-    fs,opts,root_source,_=mounts['/']
+    fs,opts,root_source,_,_=mounts['/']
     if fs!='squashfs' or 'ro' not in opts or not root_source.startswith('/dev/loop'):
         return False
     if mounts['/proc'][0]!='proc' or mounts['/sys'][0]!='sysfs':
@@ -63,8 +63,10 @@ def storage_ok(root,runtime,uid,mounts):
     for directory in ('/home','/tmp','/run',runtime):
         if covering(mounts,directory)[0]!='tmpfs':
             return False
-    for path,(fs,opts,source,dev) in mounts.items():
-        if path=='/mnt/secure' and scratch_ok(root,fs,opts,source,dev):
+    for path,(fs,opts,source,dev,mount_root) in mounts.items():
+        if path=='/mnt/secure':
+            if mount_root!='/' or not scratch_ok(root,fs,opts,source,dev):
+                return False
             continue
         if path!='/' and (source.startswith('/dev/') or dev.split(':')[0]!='0') and fs not in {'devtmpfs','devpts'}:
             return False
