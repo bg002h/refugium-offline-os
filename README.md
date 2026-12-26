@@ -35,6 +35,8 @@ The original spec checkpoint `w3-spec-v1` used Debian 13. The current spec revie
 
 Practise first on an ordinary computer with test words, never with real ones: the stick cannot open the SeedHammer practice emulator. You can try the SeedHammer's screens in a web browser at <https://quantoshi.xyz/SH2/>. To practise a sitting on a Linux computer with Rust, run `cargo install --git https://github.com/bg002h/mnemonic-refugium --locked --config net.git-fetch-with-cli=true mr-sitting`, then `mr-sitting practice one-seed` (`mr-sitting practice` alone lists the cases). When it says it cannot serve the emulator, type the word it asks for, and it goes on without steel plates.
 
+The stick reads every keyboard as a US keyboard. On another keyboard some keys give other letters or signs than their labels show, and a passphrase you type hidden would then not be the one you wrote down. Before the session starts, the stick says so and shows what the keys give: type some keys and press Enter. Do not type a passphrase or seed there. Press Enter on an empty line to start.
+
 ## Writing a SeedHammer
 
 The stick's session user may open an RP2350 in BOOTSEL mode, so that `picotool` can write a SeedHammer. A udev rule gives that one USB device (`2e8a:000f`) to the group `plugdev`, which the session carries. The sitting program needs picotool 2.0 or later and says so if it finds an older one. No stick image has been booted with the rule, and no SeedHammer has been written from the stick.
