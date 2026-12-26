@@ -492,6 +492,8 @@ class Controls(unittest.TestCase):
         config = (REPO / 'image/session/weston.ini').read_text()
         self.assertIn(launchers('wipe', 3, 'Wipe scratch folder', 'wipe'), config)
         self.assertEqual(config.count('scratch-ui'), 3)
+        # Each standing launcher must have both a staged program and icon.
+        self.assertEqual(config.count('[launcher]'), 3)
         self.assertNotIn('warning', config)
 
     def test_no_key_takes_a_picture_or_a_film_of_the_screen(self):
