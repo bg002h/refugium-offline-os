@@ -43,13 +43,13 @@ ANSWERS = {
     'none': 'There is no scratch folder to wipe. Nothing was changed.',
     'check-failed': 'Nothing was wiped. The state of the folder could not be checked. Power off to clear memory.',
     'close-failed': 'Not wiped. The folder is closed to you, but its key may still be in memory. '
-                    'Try again, or power off.',
+                    'New terminals use ordinary memory for temporary files. Close open terminals. Try again, or power off.',
     'flush-failed': 'Wiped: the key is destroyed. But a memory buffer could not be flushed and no new folder '
-                    'was opened. Close open terminal windows. Power off to clear memory.',
+                    'was opened. New terminals use ordinary memory for temporary files. Close open terminal windows. Power off to clear memory.',
     'reopen-failed': 'Wiped. A new folder could not be opened. Temporary files stay in ordinary memory until '
                      'power-off. Close open terminal windows; new ones use ordinary memory.',
     'unavailable': 'The wipe control is not available. Nothing was wiped. Power off to clear memory.',
-    'unknown': 'No clear answer from the system. The folder may not be wiped. Power off to clear memory.',
+    'unknown': 'No clear answer. Another wipe may be running. Wait for its result. If there is none, the wipe is unconfirmed. Power off to clear memory.',
 }
 BANNER = 'No encrypted scratch folder: temporary files stay in ordinary memory until power-off. You can go on.'
 EXPLAIN = ('The encrypted scratch folder is not available.\n'
@@ -198,6 +198,9 @@ class Holder(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.ui['wipe'](self.root, read)
+        if reply is not None:
+            thread.join(timeout=2)
+            self.assertFalse(thread.is_alive())
         return out.getvalue(), asked
 
     def test_the_window_asks_once_and_wipes_on_y(self):
@@ -214,9 +217,11 @@ class Holder(unittest.TestCase):
         for typed in (['', ''], ['n', ''], ['yes', ''], ['Y', ''], []):
             with self.subTest(typed):
                 (self.root / SOCKET.lstrip('/')).unlink(missing_ok=True)
-                output, asked = self.window(typed, 'wiped\n')
+                from unittest.mock import patch
+                with patch.object(socket, 'socket') as request:
+                    output, _ = self.window(typed)
+                    request.assert_not_called()
                 self.assertEqual(output, QUESTION + 'Cancelled. Nothing was changed.\nPress Enter to close this window.\n')
-                self.assertEqual(asked, [])
 
     def test_no_socket_means_nothing_was_wiped(self):
         output, _ = self.window(['y', ''])
@@ -341,6 +346,24 @@ class Holder(unittest.TestCase):
             (self.root / 'usr/lib/refugium/scratch-ui').write_bytes(UI.read_bytes())
         module = runpy.run_path(str(EMULATOR), run_name='emulator')
         return module['temporary_files']('/run/user/1000', self.root)
+
+    def test_folder_owner_and_wipe_timeout(self):
+        from unittest.mock import patch
+        self.assertEqual(self.ui['temporary_folder'](self.root), '/mnt/secure/tmp')
+        with patch.object(os, 'getuid', return_value=os.getuid() + 1):
+            self.assertIsNone(self.ui['temporary_folder'](self.root))
+        with patch.object(socket, 'socket') as factory:
+            conn = factory.return_value.__enter__.return_value
+            conn.recv.side_effect = TimeoutError()
+            self.assertEqual(self.ui['ask_to_wipe'](self.root), 'unknown')
+            conn.settimeout.assert_called_once_with(300)
+
+    def test_the_terminal_waits_for_a_wipe_to_reopen_the_folder(self):
+        from unittest.mock import patch
+        mounts = self.root / 'proc/self/mountinfo'
+        mounts.write_text('')
+        with patch('time.sleep', side_effect=lambda _: mounts.write_text(ROW)):
+            self.assertEqual(self.emulator(), '/mnt/secure/tmp')
 
     def test_the_terminal_puts_temporary_files_in_the_scratch_folder(self):
         self.assertEqual(self.emulator(), '/mnt/secure/tmp')

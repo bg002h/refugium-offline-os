@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import runpy
 import sys
+import time
 
 
 class Rectangle(ctypes.Structure):
@@ -44,6 +45,13 @@ def temporary_files(runtime, root=Path('/')):
         scratch = runpy.run_path(str(root/'usr/lib/refugium/scratch-ui'))
     except OSError:
         return runtime  # An image without the scratch folder.
+    # A wipe briefly unmounts the folder. Give it one second to come
+    # back before choosing the fallback for this terminal's lifetime.
+    for _ in range(10):
+        folder = scratch['temporary_folder'](root)
+        if folder:
+            return folder
+        time.sleep(0.1)
     return scratch['temporary_folder'](root) or runtime
 
 
