@@ -62,3 +62,7 @@ Any program of the session user can ask for a wipe; it can also delete the files
 The limits: while the folder is open, somebody who controls the running system or reads its memory can read the files, because the key and recently used file contents are in RAM. The encryption does not make this folder a safe place for seeds.
 
 This has been tested with its components and in a disposable virtual machine. No stick image has been booted with it.
+
+## Licence
+
+At your option, the [MIT License](LICENSE) or the [Unlicense](UNLICENSE): SPDX `MIT OR Unlicense`. This covers this repository's own code and text. It does not cover other people's work: a patch here is for a program that keeps its own licence, and so does every package that goes into an image.
