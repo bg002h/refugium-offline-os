@@ -1,5 +1,12 @@
 # Signet desktop preview
 
+> **Not version 1 yet.** This software has not reached v1 and has not been
+> formally released. Every version published so far is an early build, including
+> those that GitHub or this page calls a release. Backward compatibility is not
+> guaranteed: a later build may change commands, file formats and card formats,
+> and may not read what an earlier one made. Nor is it guaranteed that the
+> software and its downloads stay available.
+
 This x86-64 VM lets a tester run the wallet, the sitting TUI and Bitcoin Core together using public signet and test keys. It is an unsigned development image. The offline sitting stick and the separate node retain their own profiles.
 
 ## Test the sitting

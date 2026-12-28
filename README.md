@@ -12,6 +12,13 @@
 >
 > The source is public so that it can be read, not so that it can be used.
 
+> **Not version 1 yet.** This software has not reached v1 and has not been
+> formally released. Every version published so far is an early build, including
+> those that GitHub or this page calls a release. Backward compatibility is not
+> guaranteed: a later build may change commands, file formats and card formats,
+> and may not read what an earlier one made. Nor is it guaranteed that the
+> software and its downloads stay available.
+
 This repository is named `refugium-offline-os`. It holds the W3 design and engineering work for the offline sitting stick, together with its historical test previews. The Tor-enabled signet node is developed separately in `refugium-online-os`. The signet desktop preview below is a connected test fixture.
 
 - [Signet desktop preview](preview/signet/README.md) contains the running VM configuration, startup services, clipboard viewer and instructions to launch or rebuild the test image.
