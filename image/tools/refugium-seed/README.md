@@ -1,5 +1,12 @@
 # Refugium Seed Creator
 
+> **Not version 1 yet.** This software has not reached v1 and has not been
+> formally released. Every version published so far is an early build, including
+> those that GitHub or this page calls a release. Backward compatibility is not
+> guaranteed: a later build may change commands, file formats and card formats,
+> and may not read what an earlier one made. Nor is it guaranteed that the
+> software and its downloads stay available.
+
 A keyboard-driven Wayland utility extracted from the entropy routines in
 `mr-sitting` at `5de47c92329b9c90d1f2af82fb7f46ef010248b2`. It creates
 an English BIP39 phrase with 128 or 256 entropy bits. There are no
