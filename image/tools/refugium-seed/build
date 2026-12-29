@@ -1,7 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-out=$(realpath -m "${1:?Usage: build OUTPUT}")
+source=display.c
+if [ "${1-}" = --test ]; then
+    source=display-test.c
+    shift
+fi
+out=$(realpath -m "${1:?Usage: build [--test] OUTPUT}")
 work="$(dirname "$out")/seed-build"
 mkdir -p "$work" "$work/tmp"
 export TMPDIR="$work/tmp" CARGO_TARGET_DIR="$work/cargo"
@@ -13,5 +18,6 @@ read -ra headers <<< "$(pkg-config --cflags wayland-client cairo xkbcommon)"
 read -ra libraries <<< "$(pkg-config --libs wayland-client cairo xkbcommon)"
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$here/Cargo.toml")
 "${CC:-cc}" -DSEED_VERSION=\""$version"\" -Wall -Wextra -Werror -I"$work" "${headers[@]}" \
-    "$here/display.c" "$work/xdg-shell.c" "$CARGO_TARGET_DIR/debug/librefugium_seed.a" \
+    "$here/$source" "$work/xdg-shell.c" "$CARGO_TARGET_DIR/debug/librefugium_seed.a" \
     "${libraries[@]}" -lm -o "$out"
+[ "$source" = display.c ] || "$out"

@@ -18,6 +18,38 @@ fn chars(input: &str) -> Zeroizing<Vec<char>> {
     out
 }
 
+/// Whether some shift of the draw lands on itself far more often than fair draws do.
+/// That finds short repeating patterns (with a slip or two), long runs and a favoured face.
+/// In a fair draw the number of places that match under one shift is binomial.
+fn echoes<T: PartialEq>(draw: &[T], limit: impl Fn(usize) -> usize) -> bool {
+    (1..draw.len()).any(|shift| {
+        let same = draw.iter().zip(&draw[shift..]).filter(|(a, b)| a == b);
+        same.count() >= limit(draw.len() - shift)
+    })
+}
+
+/// The odds of refusing a fair draw are below 1 in 10 million for every method and length.
+fn mixed_dice(rolls: &[u8]) -> Result<(), Refusal> {
+    let seen = [1, 2, 3, 4, 5, 6].map(|face| rolls.iter().filter(|r| **r == b'0' + face).count());
+    let faces = seen.iter().filter(|count| **count > 0).count();
+    if faces < 4
+        || seen.iter().any(|count| *count >= rolls.len() / 2 + 2)
+        || echoes(rolls, |n| n / 3 + 14)
+    {
+        return Err(Refusal::NotMixed);
+    }
+    Ok(())
+}
+
+fn mixed_coins(flips: &[bool]) -> Result<(), Refusal> {
+    let heads = flips.iter().filter(|f| **f).count();
+    if heads.max(flips.len() - heads) >= flips.len() * 3 / 4 + 2 || echoes(flips, |n| n * 3 / 4 + 8)
+    {
+        return Err(Refusal::NotMixed);
+    }
+    Ok(())
+}
+
 fn pack(bits: &[bool]) -> Zeroizing<Vec<u8>> {
     let mut out = Zeroizing::new(vec![0u8; bits.len().div_ceil(8)]);
     for (i, b) in bits.iter().enumerate() {
@@ -58,9 +90,8 @@ pub fn dice_hand(rolls: &str, bits: usize) -> Result<Zeroizing<Vec<u8>>, Refusal
     if c.len() > k {
         return Err(Refusal::DiceMany);
     }
-    if c.iter().all(|d| *d == c[0]) {
-        return Err(Refusal::NotMixed);
-    }
+    let rolled = Zeroizing::new(c.iter().map(|d| *d as u8).collect::<Vec<_>>());
+    mixed_dice(&rolled)?;
     b.truncate(bits);
     Ok(pack(&b))
 }
@@ -75,9 +106,7 @@ pub fn dice_hashed(input: &str, bits: usize) -> Result<Zeroizing<Vec<u8>>, Refus
     if digits.len() < minimum {
         return Err(Refusal::DiceFew);
     }
-    if digits.iter().all(|c| *c == digits[0]) {
-        return Err(Refusal::NotMixed);
-    }
+    mixed_dice(&digits)?;
     let mut digest = Sha256::digest(&*digits);
     let out = Zeroizing::new(digest[..bits / 8].to_vec());
     zeroize::Zeroize::zeroize(digest.as_mut_slice());
@@ -87,7 +116,8 @@ pub fn dice_hashed(input: &str, bits: usize) -> Result<Zeroizing<Vec<u8>>, Refus
 pub fn coins(input: &str, bits: usize) -> Result<Zeroizing<Vec<u8>>, Refusal> {
     let mut out = Zeroizing::new(Vec::with_capacity(bits));
     append_flips(&mut out, input, bits)?;
-    finish(&out)
+    mixed_coins(&out)?;
+    Ok(pack(&out))
 }
 
 fn append_flips(out: &mut Vec<bool>, input: &str, count: usize) -> Result<(), Refusal> {
@@ -117,7 +147,7 @@ pub fn pills(input: &str, bits: usize) -> Result<Zeroizing<Vec<u8>>, Refusal> {
         indices.push(index);
         out.extend((0..11).rev().map(|bit| index & (1 << bit) != 0));
     }
-    if indices.iter().all(|i| *i == indices[0]) {
+    if echoes(&indices, |_| 4) {
         return Err(Refusal::NotMixed);
     }
     if bits == 256 {
@@ -126,12 +156,5 @@ pub fn pills(input: &str, bits: usize) -> Result<Zeroizing<Vec<u8>>, Refusal> {
     if parts.next().is_some() {
         return Err(Refusal::Invalid);
     }
-    finish(&out)
-}
-
-fn finish(bits: &[bool]) -> Result<Zeroizing<Vec<u8>>, Refusal> {
-    if bits.iter().all(|b| *b == bits[0]) {
-        return Err(Refusal::NotMixed);
-    }
-    Ok(pack(bits))
+    Ok(pack(&out))
 }
