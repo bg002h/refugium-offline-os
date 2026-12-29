@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 from pathlib import Path
 
@@ -15,4 +17,22 @@ def check(root,work,command,require,blocked,component):
     r=command([binary,'plan','0000000c'],input=good)
     require(r.returncode==0 and r.stdout==b'plan 0000000c cold\n','unsafe import or source changed')
     require(command([binary,'plan','01234567'],input=good).returncode==2,'unsafe import or source changed')
+    # The wallet's approval carries its plan and is named by its own SHA-256.
+    def approval(**fields):
+        value={'format':'refugium-offline-sitting-3','network':'signet','plan':good.decode()}
+        value.update(fields)
+        return json.dumps(value).encode()
+    def takes(data,name=None):
+        name=name or hashlib.sha256(data).hexdigest()
+        answer=command([binary,'approval',name],input=data)
+        require(answer.returncode in (0,2),'unsafe import or source changed')
+        require(answer.stdout==(f'approval {name}\n'.encode() if answer.returncode==0 else b''),
+                'unsafe import or source changed')
+        return answer.returncode==0
+    require(takes(approval()),'valid approval refused')
+    for bad in (approval(format='refugium-offline-sitting-2'),approval(plan=invalid.decode()),
+                approval(plan=good.decode()+'\n'),approval(plan=None),good,b'{}',b'',
+                approval(filler='x'*(1024*1024))):
+        require(not takes(bad),'unsafe import or source changed')
+    require(not takes(approval(),'0'*64),'unsafe import or source changed')
     if not component: raise blocked('read-only FAT32 and graphical import on the image are required')

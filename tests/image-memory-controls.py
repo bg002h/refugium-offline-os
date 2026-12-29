@@ -1,4 +1,5 @@
 """Stage each role using the image installer; each single-setting mutation must fail."""
+import hashlib
 import runpy
 import subprocess
 import sys
@@ -48,6 +49,24 @@ for role, cfg in [('sitting-stick','image/kernel/sitting.config'), ('node','imag
                 rejects('missing '+line)
             config.write_bytes((repo/cfg).read_bytes())
             check(role, root, config.read_text(), cmdline)
+            config.write_text((repo/cfg).read_text().replace(
+                'CONFIG_INTEL_IOMMU_DEFAULT_ON=y', '# CONFIG_INTEL_IOMMU_DEFAULT_ON is not set'))
+            rejects('device memory translation off by default')
+            for key in ('MAGIC_SYSRQ', 'PROC_KCORE', 'DEBUG_FS'):
+                config.write_text((repo/cfg).read_text().replace(f'# CONFIG_{key} is not set', f'CONFIG_{key}=y'))
+                rejects(key)
+            config.write_bytes((repo/cfg).read_bytes())
+            program, record = root/'usr/bin/mr-sitting', root/'usr/lib/refugium/strict-helper.sha256'
+            program.parent.mkdir(parents=True, exist_ok=True)
+            program.write_bytes(b'test program')
+            rejects('missing strict-helper.sha256')
+            record.write_text('0'*64 + '\n')
+            rejects('another strict-helper.sha256')
+            record.write_text(hashlib.sha256(b'test program').hexdigest() + '\n')
+            check(role, root, config.read_text(), cmdline)
+            program.unlink()
+            rejects('missing mr-sitting')
+            record.unlink()
             point = root/'mnt/secure'
             point.chmod(0o700)
             rejects('writable scratch mount point')
@@ -88,3 +107,4 @@ for role, cfg in [('sitting-stick','image/kernel/sitting.config'), ('node','imag
 subprocess.run([sys.executable, '-B', repo/'tests/secure-scratch.py'], check=True)
 subprocess.run([sys.executable, '-B', repo/'tests/scratch-controls.py'], check=True)
 subprocess.run([sys.executable, '-B', repo/'tests/bootsel-access.py'], check=True)
+subprocess.run([sys.executable, '-B', repo/'tests/install-applications.py'], check=True)

@@ -1,5 +1,6 @@
 .work/
 __pycache__/
+target/
 
 # Local preview media and instance state
 signet-state/

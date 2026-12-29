@@ -30,7 +30,11 @@ def check(root,work,command,require,blocked,component):
             'the encrypted scratch folder packages belong to the sitting role')
     require({'CONFIG_BLK_DEV_RAM=y','CONFIG_DM_CRYPT=y','CONFIG_CRYPTO_XTS=y'} <= symbols(sitting),
             'sitting kernel cannot provide the encrypted scratch folder')
-    applications={'mr','mr-sitting','mr-gui','mr-finalize-sitting','me','picotool'}
+    require('CONFIG_INTEL_IOMMU_DEFAULT_ON=y' in symbols(sitting),
+            'sitting kernel does not translate device memory access from the start')
+    require(not {f'CONFIG_{key}=y' for key in ('MAGIC_SYSRQ','PROC_KCORE','DEBUG_FS')} & symbols(sitting),
+            'sitting kernel keeps a debugging door')
+    applications={'mr','mr-sitting','mr-gui','mr-finalize-sitting','me','ms','mk','picotool'}
     def accepted(names):
         bundle = Path(tempfile.mkdtemp(prefix="bundle-", dir=work))
         rows=[]

@@ -86,13 +86,38 @@ mod tests {
         assert!(indices[length..].iter().all(|i| *i == u16::MAX));
     }
 
+    /// Fair-looking dice that are the same on every run: SHA-256 of a counter, base 6.
+    fn dice(count: usize) -> String {
+        (0u32..)
+            .flat_map(|i| Sha256::digest(i.to_be_bytes()))
+            .filter(|byte| *byte < 252)
+            .map(|byte| char::from(b'1' + byte % 6))
+            .take(count)
+            .collect()
+    }
+
+    fn bits(bytes: &[u8]) -> impl Iterator<Item = bool> + '_ {
+        bytes
+            .iter()
+            .flat_map(|byte| (0..8).rev().map(move |bit| byte & (1 << bit) != 0))
+    }
+
     #[test]
     fn every_method_at_both_lengths() {
+        let sample = Sha256::digest(b"refugium seed test");
         for length in [12, 24] {
             let bytes = length * 4 / 3;
-            check(1, length, &"3141".repeat(bytes), &vec![0x8c; bytes]);
-            check(3, length, &"HTHTTHTT".repeat(bytes), &vec![0xa4; bytes]);
-            let dice = "16554326".repeat(if length == 12 { 7 } else { 13 });
+            // Two bits to a roll: 1, 2, 3 and 4 stand for 00, 01, 10 and 11.
+            let rolls = sample[..bytes]
+                .iter()
+                .flat_map(|byte| [6, 4, 2, 0].map(|shift| char::from(b'1' + (byte >> shift & 3))))
+                .collect::<String>();
+            check(1, length, &rolls, &sample[..bytes]);
+            let flips = bits(&sample[..bytes])
+                .map(|bit| if bit { 'H' } else { 'T' })
+                .collect::<String>();
+            check(3, length, &flips, &sample[..bytes]);
+            let dice = dice(if length == 12 { 50 } else { 100 });
             let hash = Sha256::digest(dice.as_bytes());
             check(2, length, &dice, &hash[..bytes]);
 
@@ -119,26 +144,116 @@ mod tests {
         }
     }
 
-    #[test]
-    fn rejects_short_and_uniform_draws_without_writing_output() {
+    fn refusal(method: u8, length: usize, input: &str) -> u8 {
         let mut indices = [u16::MAX; 24];
-        for (method, input) in [
-            (1, "123".to_owned()),
-            (2, "1".repeat(100)),
-            (3, "H".repeat(256)),
-            (4, "HTHTHTH invalid".to_owned()),
+        let result = unsafe {
+            seed_generate(
+                method,
+                length,
+                input.as_ptr(),
+                input.len(),
+                indices.as_mut_ptr(),
+            )
+        };
+        assert_ne!(result, 0);
+        assert!(indices.iter().all(|i| *i == u16::MAX));
+        result
+    }
+
+    #[test]
+    fn rejects_draws_that_repeat_themselves() {
+        for (method, length, input) in [
+            (1, 12, "12".repeat(32)),
+            (1, 12, "3141".repeat(16)),
+            (1, 24, "1234".repeat(32)),
+            (2, 12, "1".repeat(50)),
+            (2, 12, "12".repeat(25)),
+            (2, 12, "123456".repeat(9)),
+            (2, 12, format!("{}2", "1".repeat(63))),
+            (2, 24, format!("{}2", "1".repeat(99))),
+            (2, 24, "1234566543".repeat(10)),
+            (2, 24, "16554326".repeat(13)),
+            (3, 12, "HT".repeat(64)),
+            (3, 12, "HTHTTHTT".repeat(16)),
+            (3, 12, format!("{}{}", "H".repeat(64), "T".repeat(64))),
+            (3, 24, format!("{}T", "H".repeat(255))),
+            (4, 12, format!("HTTHTHH{}", " zoo".repeat(11))),
+            (4, 12, format!("HTTHTHH{} zoo", " zoo able".repeat(5))),
+            (4, 24, format!("HTTHTHH{} TTHTHHT", " zoo able".repeat(11))),
         ] {
-            let result = unsafe {
-                seed_generate(
-                    method,
-                    24,
-                    input.as_ptr(),
-                    input.len(),
-                    indices.as_mut_ptr(),
-                )
-            };
-            assert_ne!(result, 0);
-            assert!(indices.iter().all(|i| *i == u16::MAX));
+            assert_eq!(refusal(method, length, &input), 4, "{method} {input}");
+        }
+    }
+
+    #[test]
+    fn refuses_from_the_stated_limits_on() {
+        use crate::draws;
+        // One face: 26 of 50 passes, 27 does not. The other rolls are the generator's.
+        let share = |ones: usize| {
+            let mut rolls = vec![b'1'; ones];
+            rolls.extend(dice(400).bytes().filter(|r| *r != b'1').take(50 - ones));
+            // Spread the ones, so that only the share can refuse the draw.
+            let mut order: Vec<_> = (0..50)
+                .map(|i| (Sha256::digest([i as u8]), rolls[i]))
+                .collect();
+            order.sort();
+            String::from_utf8(order.into_iter().map(|(_, r)| r).collect()).unwrap()
+        };
+        assert!(draws::dice_hashed(&share(26), 128).is_ok());
+        assert!(draws::dice_hashed(&share(27), 128).is_err());
+        // A draw typed again from its start: 26 new rolls and 24 old ones.
+        let rolls = dice(50);
+        assert!(draws::dice_hashed(&rolls, 128).is_ok());
+        assert!(draws::dice_hashed(&format!("{}{}", &rolls[..26], &rolls[..24]), 128).is_err());
+        assert!(draws::dice_hashed(&dice(200).replace(['4', '5', '6'], ""), 128).is_err());
+        // Pills: three words again pass, four do not.
+        let words = [
+            "able", "acid", "army", "baby", "cake", "deer", "echo", "fish", "gift",
+        ];
+        let pills = |again: usize| {
+            let mut row: Vec<_> = words[..11 - again].to_vec();
+            row.extend(&words[..again]);
+            format!("HTTHTHH {}", row.join(" "))
+        };
+        assert!(draws::pills(&pills(3), 128).is_ok());
+        assert!(draws::pills(&pills(4), 128).is_err());
+    }
+
+    #[test]
+    fn rejects_short_and_misspelled_draws() {
+        assert_eq!(refusal(1, 24, "123"), 2);
+        assert_eq!(refusal(2, 24, &dice(99)), 2);
+        assert_eq!(refusal(3, 24, &"H".repeat(255)), 1);
+        assert_eq!(refusal(4, 24, "HTHTHTH invalid"), 1);
+    }
+
+    #[test]
+    fn accepts_draws_from_a_generator() {
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = move |faces: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 33) % faces
+        };
+        let mut indices = [0; 24];
+        for _ in 0..2_000 {
+            let coins: String = (0..128)
+                .map(|_| if next(2) == 0 { 'H' } else { 'T' })
+                .collect();
+            let dice: String = (0..50).map(|_| char::from(b'1' + next(6) as u8)).collect();
+            for (method, input) in [(3, &coins), (2, &dice)] {
+                let result = unsafe {
+                    seed_generate(
+                        method,
+                        12,
+                        input.as_ptr(),
+                        input.len(),
+                        indices.as_mut_ptr(),
+                    )
+                };
+                assert_eq!(result, 0, "{input}");
+            }
         }
     }
 }
