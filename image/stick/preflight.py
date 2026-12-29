@@ -13,8 +13,8 @@ KERNEL='This stick could not verify its offline kernel. Power off and boot a ver
 NETWORK='This stick could not verify that networking is disabled. Power off and boot a verified Refugium sitting stick.'
 STORAGE='This stick could not verify its RAM-only session. Power off and boot a verified Refugium sitting stick.'
 MEMORY='This stick could not verify its memory protection. Power off and boot a verified Refugium sitting stick.'
-REQUIRED='NET UNIX SYSFS TMPFS IKCONFIG_PROC USB_ACM USB_STORAGE USB_HID'.split()
-FORBIDDEN='NETDEVICES INET IPV6 WIRELESS BT MODULES MEDIA_SUPPORT DVB_CORE USB_SERIAL USB_GADGET SWAP HIBERNATION COREDUMP KEXEC KEXEC_FILE'.split()
+REQUIRED='NET UNIX SYSFS TMPFS IKCONFIG_PROC USB_ACM USB_STORAGE USB_HID INTEL_IOMMU_DEFAULT_ON'.split()
+FORBIDDEN='NETDEVICES INET IPV6 WIRELESS BT MODULES MEDIA_SUPPORT DVB_CORE USB_SERIAL USB_GADGET SWAP HIBERNATION COREDUMP KEXEC KEXEC_FILE MAGIC_SYSRQ PROC_KCORE DEBUG_FS'.split()
 
 
 def mount_table(file):
