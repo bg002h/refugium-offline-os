@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,9 +33,17 @@ def main():
     parser.add_argument('--archive-keyring', type=Path,
                         default=Path('/usr/share/keyrings/ubuntu-archive-keyring.gpg'))
     parser.add_argument('--seed-creator', type=Path, help='install a compatible Refugium Seed Creator build')
+    parser.add_argument('--applications', type=Path, metavar='BUNDLE',
+                        help='install the sitting stick applications from this checked bundle')
+    parser.add_argument('--trusted-digest', metavar='SHA256',
+                        help="the bundle's inputs.json SHA-256 from the independently authenticated build lock")
     args = parser.parse_args()
     if args.seed_creator and args.role != 'sitting-stick':
         parser.error('--seed-creator requires the sitting-stick role')
+    if args.applications and args.role != 'sitting-stick':
+        parser.error('--applications requires the sitting-stick role')
+    if bool(args.applications) != bool(args.trusted_digest):
+        parser.error('--applications and --trusted-digest belong together')
     if os.geteuid() != 0 or subprocess.run(['systemd-detect-virt', '--quiet', '--vm']).returncode:
         parser.error('run as root in a dedicated build VM')
     base = json.loads((ROOT / 'image/base.lock.json').read_text())
@@ -70,6 +79,13 @@ def main():
         if args.seed_creator:
             subprocess.run([ROOT / 'scripts/install-seed-creator', args.work / 'chroot',
                             args.seed_creator.resolve(strict=True)], check=True)
+        if args.applications:
+            subprocess.run([ROOT / 'scripts/install-applications', args.work / 'chroot',
+                            args.applications.resolve(strict=True),
+                            '--trusted-digest', args.trusted_digest], check=True)
+        else:
+            print('No applications installed. A stick made from this root filesystem refuses to start its session.',
+                  file=sys.stderr)
         portals = args.work / 'chroot/etc/xdg/xdg-desktop-portal'
         portals.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / 'image/session/refugium-portals.conf', portals / 'refugium-portals.conf')
