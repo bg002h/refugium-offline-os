@@ -21,7 +21,8 @@ WALLET_REVISION = '31c976c9e39e1902734ff10b36b4ae9f34e10698'
 
 def check_writers(mr, wallet):
     if mr != MR_REVISION or wallet != WALLET_REVISION:
-        raise ValueError('unreviewed result writer: check the public fixtures before changing pins')
+        raise ValueError(f'unreviewed result writers: mr {mr}, wallet {wallet}; '
+                         f'expected mr {MR_REVISION}, wallet {WALLET_REVISION}')
 
 
 def public_answers(source):
