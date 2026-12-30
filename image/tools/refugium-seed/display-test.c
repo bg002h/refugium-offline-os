@@ -67,15 +67,17 @@ static void start_check(size_t count) {
     expect_page(CHECK_SIZE);
 }
 
-static void answer(void) {
+static void answer(size_t count) {
     while (flow.page == CHECK) {
         unsigned index = flow.words[flow.positions[flow.check_index]];
         flow.used = seed_word_len(index);
         memcpy(flow.input, seed_word(index), flow.used);
         press(KEY_ENTER);
         if (flow.notice) break;
+        count--;
     }
     expect_page(COMPLETE);
+    if (count) { fprintf(stderr, "the check asked for another number of words\n"); text_failures++; }
 }
 
 int main(void) {
@@ -137,7 +139,7 @@ int main(void) {
                 fprintf(stderr, "Enter did not choose every word\n");
                 text_failures++;
             }
-            answer();
+            answer(count);
             expect(count == 12 ? "Backup check passed for all 12 words."
                                : "Backup check passed for all 24 words.");
         }
@@ -147,12 +149,12 @@ int main(void) {
     start_check(24);
     press(KEY_4); press(KEY_ENTER);
     expect_page(CHECK);
-    answer();
+    answer(4);
     expect("4 of 24 words checked. The other 20 were not checked.");
     if (strstr(drawn, "passed")) { fprintf(stderr, "a part check says passed\n"); text_failures++; }
     start_check(12);
     press(KEY_1); press(KEY_2); press(KEY_ENTER);
-    answer();
+    answer(12);
     expect("Backup check passed for all 12 words.");
 
     /* Other counts are refused. */
@@ -171,6 +173,12 @@ int main(void) {
     press(KEY_ENTER);
     press(KEY_Z); press(KEY_ENTER);
     expect_page(CHECK);
+    expect("That word did not match. Check your backup and try again.");
+
+    /* The first letters of the right word are not that word. */
+    start_check(24);
+    press(KEY_ENTER);
+    press(KEY_A); press(KEY_ENTER);
     expect("That word did not match. Check your backup and try again.");
 
     if (text_failures) return 1;
