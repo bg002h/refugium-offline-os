@@ -2,10 +2,12 @@
 """Check the installed image tree, its resolved kernel config and the UKI command line."""
 import argparse
 import configparser
+import hashlib
 import os
 from pathlib import Path
 import stat
 import struct
+import sys
 import zlib
 import tomllib
 
@@ -47,7 +49,30 @@ def check(role, root, config, cmdline):
     if unit['Service']['LimitMEMLOCK'] != '536870912:536870912':
         raise ValueError('session memlock limit')
     if role == 'sitting-stick':
+        check_doors(settings)
         check_scratch(root, settings)
+        check_helper(root)
+
+
+def check_doors(settings):
+    """Device memory access is translated from the start, and the debugging doors are not built."""
+    if 'CONFIG_INTEL_IOMMU_DEFAULT_ON=y' not in settings:
+        raise ValueError('device memory translation is not on by default')
+    for key in ('MAGIC_SYSRQ', 'PROC_KCORE', 'DEBUG_FS'):
+        if f'# CONFIG_{key} is not set' not in settings:
+            raise ValueError(f'CONFIG_{key} is not switched off')
+
+
+def check_helper(root):
+    """The recorded digest is the installed mr-sitting's. A public test image may carry neither."""
+    record = root/'usr/lib/refugium/strict-helper.sha256'
+    program = root/'usr/bin/mr-sitting'
+    if not os.path.lexists(record) and not os.path.lexists(program):
+        print('This image has no mr-sitting. Its session refuses to start.', file=sys.stderr)
+        return
+    if (not stat.S_ISREG(record.lstat().st_mode) or not stat.S_ISREG(program.lstat().st_mode)
+            or record.read_text() != hashlib.sha256(program.read_bytes()).hexdigest() + '\n'):
+        raise ValueError('strict helper digest')
 
 
 def check_scratch(root, settings):

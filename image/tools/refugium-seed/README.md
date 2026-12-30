@@ -15,17 +15,24 @@ The app never sends seed material to a file, clipboard or terminal.
 
 The four draws are hand-checkable dice, SHA-256 hashed dice, coin flips,
 and Entropia pills with coin flips. Use fair independent draws. The
+program refuses a draw that repeats itself, such as a short pattern typed
+over and over, one face nearly every time or rolls of only three faces. It cannot tell whether a
+draw was made up, so make every draw with real dice, coins or pills. A
+fair draw is refused less than once in ten million times. An entry holds
+at most 1,024 characters, and a line says so when it is full. The
 hashed dice minimums are 50 and 100 rolls. For 12 words, the pill draw
 uses seven flips and eleven independent pill words. For 24 words it uses
 seven flips, twenty-two pill words and seven more flips. Use one space
 between pill words and compact H/T or 1/0 groups for flips.
 
-Record the displayed words on paper. Press Enter to hide them and choose
-all words in order or 4–12 positions sampled without replacement. The
-app uses Linux randomness to select check positions only. Wrong words
+Record the displayed words on paper. Press Enter to hide them. Press
+Enter again to check every word in order, or type a number from 4 to 12
+to check only that many positions, sampled without replacement. A
+mistake on paper in a word that is not checked is not found, and the last
+page says how many words were not checked. The app uses Linux randomness
+to select check positions only. Wrong words
 keep the current position active. Press F2 during the check to see the
-same phrase again. Press Enter to hide it, then choose how many words
-to check. Verification starts over. Escape or clicking × in the title bar
+same phrase again. Press Enter to hide it and start the check over. Escape or clicking × in the title bar
 discards the session.
 
 The utility requires whole-process memory locking before it accepts
@@ -47,6 +54,9 @@ files. From the repository root, run:
 ```sh
 image/tools/refugium-seed/build .work/seed/refugium-seed
 ```
+
+`build --test OUTPUT` builds a test of every page instead and runs it.
+`cargo test --locked` in this directory tests the draws.
 
 Pass the resulting binary to `scripts/build-rootfs.py sitting-stick
 WORK --seed-creator BINARY` or pass it as the sixth argument to

@@ -53,9 +53,11 @@ def check(root, work, command, require, blocked, component):
         path.unlink()
         require(seen()==mod.MEMORY, 'missing page clearing evidence passed preflight')
         path.write_text(good)
-    for key in ('SWAP','NETDEVICES','MODULES','HIBERNATION'):
+    for key in ('SWAP','NETDEVICES','MODULES','HIBERNATION','MAGIC_SYSRQ','PROC_KCORE','DEBUG_FS'):
         config_file.write_bytes(gzip.compress((config+'CONFIG_'+key+'=y\n').encode()))
         require(seen()==mod.KERNEL,'unsafe boot reached the wallet')
+    config_file.write_bytes(gzip.compress(config.replace('CONFIG_INTEL_IOMMU_DEFAULT_ON=y\n','').encode()))
+    require(seen()==mod.KERNEL,'unsafe boot reached the wallet')
     config_file.unlink(); require(seen()==mod.KERNEL,'unsafe boot reached the wallet')
     config_file.write_bytes(gzip.compress(config.encode()))
     net=work/'sys/class/net/extra';net.mkdir()

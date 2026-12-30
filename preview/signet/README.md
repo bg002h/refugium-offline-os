@@ -56,8 +56,8 @@ When the preview is built with the optional Seed Creator binary, the
 sprout in the Weston panel opens a standalone English BIP39 generator.
 Use synthetic entropy in this signet preview. Type 12 or 24, choose a
 physical draw, and back up the words shown on screen. Enter hides the
-phrase and starts the choice between checking every word and sampling
-4–12 word positions. Press F2 during verification to review the phrase and start a fresh check. [Build and use the Seed Creator](../../image/tools/refugium-seed/README.md)
+phrase. A second Enter checks every word; a number from 4 to 12 checks only
+that many random words. Press F2 during verification to review the phrase and start a fresh check. [Build and use the Seed Creator](../../image/tools/refugium-seed/README.md)
 
 The preview can use a 70-pixel Weston panel with 64 × 64 launchers and
 left-aligned wallet placement. Apply [the desktop patch](weston-desktop.patch)

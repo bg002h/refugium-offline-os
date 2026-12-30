@@ -44,6 +44,10 @@ Practise first on an ordinary computer with test words, never with real ones: th
 
 The stick reads every keyboard as a US keyboard. On another keyboard some keys give other letters or signs than their labels show, and a passphrase you type hidden would then not be the one you wrote down. Do not use the right Alt key (AltGr): the programs do not read it as the screen before the session does. Before the session starts, the stick says so and shows what the keys give: type some keys and press Enter. Do not type a passphrase or seed there. Press Enter on an empty line to start.
 
+## Installing the stick's programs
+
+`scripts/build-rootfs.py sitting-stick WORK --applications BUNDLE --trusted-digest SHA256` installs the programs that `image/profiles/sitting-stick.json` lists. `BUNDLE` holds the programs, their sources and `inputs.json`; the digest is that of `inputs.json`, from the authenticated build lock. The step also records the digest of `mr-sitting` in `/usr/lib/refugium/strict-helper.sha256`, which the stick compares before every session. Without these options the build says that a stick made from it refuses to start its session. No stick image has been built from a full bundle yet.
+
 ## Writing a SeedHammer
 
 The stick's session user may open an RP2350 in BOOTSEL mode, so that `picotool` can write a SeedHammer. A udev rule gives that one USB device (`2e8a:000f`) to the group `plugdev`, which the session carries. The sitting program needs picotool 2.0 or later and says so if it finds an older one. No stick image has been booted with the rule, and no SeedHammer has been written from the stick.

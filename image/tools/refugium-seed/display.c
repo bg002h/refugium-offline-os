@@ -115,7 +115,7 @@ static void submit(void) {
             "", "Check the characters and count, then try again.",
             "More rolls are needed. Keep rolling, then press Enter.",
             "Remove the rolls after you reached the required bit count.",
-            "Too much of the draw repeats. Start with a fresh draw."
+            "This draw repeats itself. Make a fresh draw with real dice, coins or pills."
         };
         flow.notice = messages[result];
         if (result == 4) clear_input();
@@ -126,7 +126,8 @@ static void submit(void) {
         return;
     case CHECK_SIZE: {
         unsigned count = 0;
-        bool all = flow.used == 1 && (flow.input[0] == 'a' || flow.input[0] == 'A');
+        /* Enter alone checks every word. A smaller check has to be typed. */
+        bool all = !flow.used || (flow.used == 1 && (flow.input[0] == 'a' || flow.input[0] == 'A'));
         if (all) count = flow.count;
         else if (flow.used && flow.used <= 2) {
             for (size_t i = 0; i < flow.used; i++) {
@@ -135,7 +136,7 @@ static void submit(void) {
             }
         }
         if (count < 4 || (!all && count > 12)) {
-            flow.notice = "Enter A for every word, or a number from 4 to 12.";
+            flow.notice = "Press Enter for every word, or type a number from 4 to 12.";
             break;
         }
         if (prepare_check(count)) return;
@@ -225,6 +226,7 @@ static void paint(void) {
         text(cr, 42, 226, 20, "2   Dice, hashed");
         text(cr, 42, 266, 20, "3   Coin flips");
         text(cr, 42, 306, 20, "4   Entropia pills and coin flips");
+        text(cr, 42, 342, 17, "Make the draw for real. This program cannot tell whether a draw was made up.");
         break;
     case ENTROPY:
         if (flow.method == 1) {
@@ -266,8 +268,10 @@ static void paint(void) {
         }
         break;
     case CHECK_SIZE:
-        text(cr, 42, 135, 21, "How many words do you want to check?");
-        text(cr, 42, 180, 18, "Type A for every word, or choose 4 to 12 random positions.");
+        text(cr, 42, 135, 21, "Press Enter to check every word (recommended).");
+        text(cr, 42, 180, 18, "Or type a number from 4 to 12 to check only that many random words.");
+        text(cr, 42, 216, 18, "A mistake on paper in a word that is not checked is not found.");
+        text(cr, 42, 252, 18, "The phrase is cleared after the check and cannot be shown again.");
         break;
     case CHECK:
         snprintf(line, sizeof(line), "Check %zu of %zu   •   Enter word %u from your backup",
@@ -275,7 +279,15 @@ static void paint(void) {
         text(cr, 42, 135, 21, line);
         break;
     case COMPLETE:
-        text(cr, 42, 135, 21, "Backup check passed.");
+        if (flow.check_count == flow.count) {
+            snprintf(line, sizeof(line), "Backup check passed for all %zu words.", flow.count);
+        } else {
+            snprintf(line, sizeof(line), "%zu of %zu words checked. The other %zu were not checked.",
+                     flow.check_count, flow.count, flow.count - flow.check_count);
+        }
+        text(cr, 42, 135, 21, line);
+        if (flow.check_count != flow.count)
+            text(cr, 42, 216, 18, "To check every word, make a new seed and check all of its words.");
         text(cr, 42, 180, 18, "The utility cleared its seed and input buffers.");
         break;
     case LOCK_ERROR:
@@ -353,10 +365,13 @@ static void on_key(void *d, struct wl_keyboard *kb, uint32_t serial, uint32_t ti
         bool secret_entry = flow.page == ENTROPY || flow.page == CHECK;
         bool menu_key = (c >= '0' && c <= '9') ||
                         (flow.page == CHECK_SIZE && (c == 'a' || c == 'A'));
-        if ((menu_key || (secret_entry && c >= ' ' && c <= '~')) &&
-            flow.used < sizeof(flow.input)) {
-            flow.input[flow.used++] = c;
-            flow.notice = NULL;
+        if (menu_key || (secret_entry && c >= ' ' && c <= '~')) {
+            if (flow.used < sizeof(flow.input)) {
+                flow.input[flow.used++] = c;
+                flow.notice = NULL;
+            } else {
+                flow.notice = "Full at 1024 characters. Later keys are not added: cross out those rolls.";
+            }
         }
     }
     dirty = true;

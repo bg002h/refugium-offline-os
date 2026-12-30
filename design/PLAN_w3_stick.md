@@ -45,8 +45,8 @@ Use Canonical’s Noble release, updates and security pockets at the pinned time
 | Test | Failing control | Command | Expected failure |
 |---|---|---|---|
 | select | Replace a requested removable partition before opening the mount. | `python3 tests/accept.py select` | `FAIL select: wrong or changed device accepted` |
-| import | Import a malformed I1 followed by a valid I1 from a read-only source. | `python3 tests/accept.py import` | `FAIL import: unsafe import or source changed` |
-| export | Try an unmatched hand-back and an I3 file under a public-looking name. | `python3 tests/accept.py export` | `FAIL export: private or unmatched file exported` |
+| import | Import a malformed I1 and a malformed approval, then a valid one of each, from a read-only source. | `python3 tests/accept.py import` | `FAIL import: unsafe import or source changed` |
+| export | Try an unmatched hand-back, an unmatched result and an I3 file under a public-looking name. | `python3 tests/accept.py export` | `FAIL export: private or unmatched file exported` |
 | remove | Interrupt a transfer before the final file is synced and ejected. | `python3 tests/accept.py remove` | `FAIL remove: incomplete transfer reported success` |
 | usb | Present an Ethernet gadget and a BOOTSEL device beside a real transfer volume. | `python3 tests/accept.py usb` | `FAIL usb: USB roles or mount policy differ` |
 | hardware | Omit the target-machine run while retaining a passing VM run. | `python3 tests/accept.py hardware` | `FAIL hardware: physical support claim lacks a matching run` |
