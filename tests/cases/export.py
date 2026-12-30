@@ -321,6 +321,8 @@ def wallet_values(root,result,leaves_changed,require):
     exported=[name for name,change in REFUSED_PLANS if leaves_changed(with_plans(change(plan)))]
     if leaves_changed(with_plans(plan,plan)): exported.append('two payload plans numbered alike')
     for name,value in (
+            ('an undecodable card with valid letters','mr1'+'q'*48),
+            ('an undecodable seat part with valid letters','@0=mk1'+'q'*48),
             ('a seat number that is none','@x='+mk1),
             ('a seat card that is no card string','@0=fixture only'),
             ('a card with words after it',card+' fixture only'),
@@ -392,6 +394,11 @@ def results(root,work,command,require,binary):
     # The current wallet labels the parent records. The hot fixture predates those labels.
     require(leaves(*changed('hot',lambda r:closing(r,'arg [','arg @0=['))),
             'valid labelled parent record refused')
+    for kind in ('md1','mr1','mk1'):
+        def broken(r):
+            inside(r,'inventory',lambda rows:rows[1][1].__setitem__(2,kind+'q'*48))
+            r['receipt']['items'][1]['kind']=kind
+        if leaves(*changed('cold',broken)): exported.append('undecodable '+kind+' inventory part')
     for label,value in [('wrong network',key(fixture('main')[0])),('plain text','fixture'),
                         ('seed words','abandon '*11+'about'),('private key prefix','[12345678/1h]tprv')]:
         if leaves(*changed('cold',added('record @7='+value))): exported.append(label)
