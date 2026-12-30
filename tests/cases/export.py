@@ -384,9 +384,21 @@ def results(root,work,command,require,binary):
         if leaves(*changed('cold',change)): exported.append(name)
     for name,base,change in REFUSED_ON:
         if leaves(*changed(base,change)): exported.append(name)
-    # The hot wallet's arg words are one word each; a cold wallet has none.
-    require(leaves(*changed('hot',added('arg one-word'))),'valid result refused: one more arg word')
-    require(leaves(*changed('cold',added('record @7=fixture'))),'valid result refused: a typed record')
+    def key(result):
+        return next(l.split('=',1)[1] for l in result['core']['handback'].splitlines()
+                    if l.startswith('record @'))
+    public=key(real['cold'][0])
+    require(leaves(*changed('cold',added('record @7='+public))),'valid typed record refused')
+    # The current wallet labels the parent records. The hot fixture predates those labels.
+    require(leaves(*changed('hot',lambda r:closing(r,'arg [','arg @0=['))),
+            'valid labelled parent record refused')
+    for label,value in [('wrong network',key(fixture('main')[0])),('plain text','fixture'),
+                        ('seed words','abandon '*11+'about'),('private key prefix','[12345678/1h]tprv')]:
+        if leaves(*changed('cold',added('record @7='+value))): exported.append(label)
+    for word in ('one-word','--passphrase','--passphrase=fixture','--network'):
+        if leaves(*changed('hot',added('arg '+word))): exported.append('unexpected closing argument')
+    if leaves(*changed('hot',lambda r:closing(r,'arg signet','arg main'))):
+        exported.append('phone check on a different network')
     if leaves(*changed('cold',added('arg fixture'))):
         exported.append('arg words without a phone wallet')
     for key in ('core_sha256','inventory_sha256'):

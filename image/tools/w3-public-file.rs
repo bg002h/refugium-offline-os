@@ -25,6 +25,34 @@ fn approved_plan(id: &str, input: &[u8]) -> Option<(Value, String)> {
     if approval["format"] != "refugium-offline-sitting-3" {
         return None;
     }
+    // Fields emitted by the offline-sitting-3 writer, including the optional
+    // route marker, receipt states and typed tip confirmation.
+    let known = [
+        "format",
+        "network",
+        "height",
+        "median_time",
+        "clock",
+        "names",
+        "policy",
+        "kits",
+        "consents",
+        "receipt_states",
+        "configuration",
+        "plan",
+        "owner_heir",
+        "tip_source",
+        "node_height",
+        "node_median_time",
+        "typing_confirmed",
+    ];
+    if approval
+        .as_object()?
+        .keys()
+        .any(|k| !known.contains(&k.as_str()))
+    {
+        return None;
+    }
     let text = approval["plan"].as_str()?.to_owned();
     let item = plan::parse(text.as_bytes()).ok()?;
     (plan::write(&item) == text.as_bytes()).then_some((approval, text))
@@ -34,7 +62,9 @@ fn approved_plan(id: &str, input: &[u8]) -> Option<(Value, String)> {
 fn release(version: &str) -> bool {
     version.len() <= 24
         && version.starts_with(|c: char| c.is_ascii_digit())
-        && version.bytes().all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
+        && version
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
 }
 
 fn answers(plan_bytes: &[u8], input: &[u8]) -> Option<String> {
@@ -102,6 +132,68 @@ fn compact(value: &Value) -> Option<Value> {
     (inner.to_string().as_bytes() == text.as_bytes()).then_some(inner)
 }
 
+/// Reuse the writer's origin and extended public key parser.
+fn public_key(key: &str, network: &str) -> bool {
+    mr_codec::plates::parse_record(1, key).is_ok_and(|record| {
+        record.xpub.network
+            == if network == "main" {
+                bitcoin::NetworkKind::Main
+            } else {
+                bitcoin::NetworkKind::Test
+            }
+    })
+}
+
+fn seat_record(word: &str, network: &str) -> bool {
+    word.strip_prefix('@')
+        .and_then(|v| v.split_once('='))
+        .is_some_and(|(seat, key)| number(seat) && public_key(key, network))
+}
+
+/// The phone check as printed by parentage_step and expanded by the wallet.
+/// Older wallets omitted the seat labels on the parent's public records.
+fn phone_check(record: &closing::ClosingIn, hot: &handback::Hot) -> Option<()> {
+    let mut words = record
+        .args
+        .strip_prefix(record.cards.as_slice())?
+        .iter()
+        .map(String::as_str)
+        .peekable();
+    for word in ["--network", &record.network, "--seeds", "-", "--keys"] {
+        if words.next()? != word {
+            return None;
+        }
+    }
+    while words
+        .peek()
+        .is_some_and(|word| public_key(word, &record.network) || seat_record(word, &record.network))
+    {
+        words.next();
+    }
+    let child = format!("{}/{}/{}", hot.letter, hot.words, hot.index);
+    if words.next()? != "--hot-record" || words.next()? != child || words.next()? != "--hot-key" {
+        return None;
+    }
+    for _ in &hot.keys {
+        if !public_key(words.next()?, &record.network) {
+            return None;
+        }
+    }
+    if words.next()? != "--hot-parent-passphrase" || !matches!(words.next()?, "yes" | "no") {
+        return None;
+    }
+    if words.peek() == Some(&"--hot-parent-fp") {
+        words.next();
+        if !hex(words.next()?, 8) {
+            return None;
+        }
+    }
+    (words.next()? == "--first-hot-child"
+        && words.next()? == hot.letter.to_string()
+        && words.next().is_none())
+    .then_some(())
+}
+
 /// The closing record: the wallet's own, for this plan, this hand-back and these card strings.
 fn closing_fits(core: &Value, plan_text: &str, handback_text: &str) -> Option<()> {
     let text = core["closing"].as_str()?;
@@ -113,26 +205,21 @@ fn closing_fits(core: &Value, plan_text: &str, handback_text: &str) -> Option<()
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    // A seat that no seed of the sitting fills: `@<seat>=` and the text the holder typed.
-    let typed = |value: &String| {
-        value
-            .strip_prefix('@')
-            .and_then(|rest| rest.split_once('='))
-            .is_some_and(|(seat, key)| number(seat) && !key.is_empty())
-    };
-    let phone = planned.hot.is_some() && answer.hot.is_some();
+    match (&planned.hot, &answer.hot) {
+        (Some(_), Some(hot)) => phone_check(&record, hot)?,
+        _ if !record.args.is_empty() => return None,
+        _ => {}
+    }
     (closing::write_i8(&record) == text.as_bytes()
         && record.network == planned.network
         && record.plan_id == planned.plan_id
         && record.plan_sha256 == sha256(plan_text.as_bytes())
         && record.handback_sha256 == sha256(handback_text.as_bytes())
         && record.cards == cards
-        && record.records.iter().all(typed)
         && record
-            .args
+            .records
             .iter()
-            .all(|word| !word.contains(char::is_whitespace))
-        && (phone || record.args.is_empty()))
+            .all(|v| seat_record(v, &planned.network)))
     .then_some(())
 }
 
