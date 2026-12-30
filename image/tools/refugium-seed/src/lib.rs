@@ -120,6 +120,9 @@ mod tests {
             let dice = dice(if length == 12 { 50 } else { 100 });
             let hash = Sha256::digest(dice.as_bytes());
             check(2, length, &dice, &hash[..bytes]);
+            // Every roll counts, also those after the least number.
+            let more = self::dice(dice.len() + 13);
+            check(2, length, &more, &Sha256::digest(more.as_bytes())[..bytes]);
 
             let words = Language::English.word_list();
             let count = if length == 12 { 11 } else { 22 };
