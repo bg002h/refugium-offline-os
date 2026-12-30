@@ -266,7 +266,7 @@ class Holder(unittest.TestCase):
             self.assertIn('Scratch space could not be checked.', output)
         (self.root / 'proc/self/mountinfo').write_text('')
         output, _ = self.window(['n', ''])
-        self.assertIn('The encrypted scratch folder is not available.', output)
+        self.assertIn('or its key, may still be in memory.', output)
         self.assertIn('Cancelled. Nothing was changed.', output)
 
     def test_the_warning_explains_and_waits(self):

@@ -49,6 +49,8 @@ ANSWERS = {
 EXPLANATION = ('The encrypted scratch folder is not available.\n'
                'Temporary files stay in ordinary memory until power-off.\n'
                'You can go on with the sitting.')
+UNUSABLE = ('The scratch folder cannot be used for temporary files now. They go to ordinary memory.\n'
+            'Files already in the folder, or its key, may still be in memory.')
 CLOSE_WINDOW = 'Press Enter to close this window.'
 KEYBOARD = ('This system reads every keyboard as a US keyboard.\n'
             'On another keyboard some keys give other letters or signs than their labels show.\n'
@@ -118,6 +120,8 @@ def folder_warning(root):
 
 def wipe(root=Path('/'), read=input):
     warning = folder_warning(root)
+    if warning == EXPLANATION:
+        warning = UNUSABLE
     if warning:
         print(warning)
     print(QUESTION, flush=True)
