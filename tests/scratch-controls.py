@@ -266,7 +266,7 @@ class Holder(unittest.TestCase):
             self.assertIn('Scratch space could not be checked.', output)
         (self.root / 'proc/self/mountinfo').write_text('')
         output, _ = self.window(['n', ''])
-        self.assertIn('The encrypted scratch folder is not available.', output)
+        self.assertIn('or its key, may still be in memory.', output)
         self.assertIn('Cancelled. Nothing was changed.', output)
 
     def test_the_warning_explains_and_waits(self):
@@ -380,6 +380,7 @@ class Holder(unittest.TestCase):
         (self.root / 'usr/lib/refugium').mkdir(parents=True, exist_ok=True)
         if installed:
             (self.root / 'usr/lib/refugium/scratch-ui').write_bytes(UI.read_bytes())
+        self.assertEqual(EMULATOR.read_bytes().splitlines()[0], b'#!/usr/bin/python3 -I')
         module = runpy.run_path(str(EMULATOR), run_name='emulator')
         return module['temporary_files']('/run/user/1000', self.root)
 

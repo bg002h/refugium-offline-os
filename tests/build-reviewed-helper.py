@@ -6,11 +6,23 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+# Change together with the public result fixtures after checking the new writers.
+MR_REVISION = '96374a6499f7522637c3f13c485a159bbd4e306e'
+WALLET_REVISION = '31c976c9e39e1902734ff10b36b4ae9f34e10698'
+
+
+def check_writers(mr, wallet):
+    if mr != MR_REVISION or wallet != WALLET_REVISION:
+        raise ValueError(f'unreviewed result writers: mr {mr}, wallet {wallet}; '
+                         f'expected mr {MR_REVISION}, wallet {WALLET_REVISION}')
 
 
 def public_answers(source):
@@ -24,7 +36,21 @@ def public_answers(source):
 
     known = {'&coins': vector('c_coins'), '&words': vector('c_words'),
              'PW_FLIPS': constant('PW_FLIPS'), 'PW_CHECK': constant('PW_CHECK')}
-    sequence = re.search(r'pub fn c_answers\(\) -> String \{.*?script\(&\[(.*?)\]\)', source, re.S)[1]
+    # The pinned helper builds c_answers from three arrays. Keep the
+    # ordering explicit and stop if a later writer changes their composition.
+    def capture(pattern):
+        match = re.search(pattern, source, re.S)
+        if not match:
+            raise ValueError('unexpected public sitting answer sequence')
+        return match[1]
+
+    capture(r'pub fn c_answers\(\) -> String \{\s*let v: Vec<String> = (c_to_wallet\(\))'
+            r'\s*\.into_iter\(\)\s*\.chain\(after_wallet_no_steel\(\)\)')
+    wallet = capture(r'pub fn c_to_wallet\(\) -> Vec<String> \{[^}]*?\[([^\]]+)\]')
+    plates = capture(r'pub const PLATES: \[&str; 6\] = \[([^\]]+)\];')
+    rest = capture(r'pub fn after_wallet_no_steel\(\) -> Vec<String> \{\s*plates_answers\(\)'
+                   r'\s*\.into_iter\(\)\s*\.chain\(\[([^\]]+)\]')
+    sequence = ','.join((wallet, plates, rest))
     answers = []
     for value in sequence.split(','):
         token = value.strip()
@@ -52,9 +78,19 @@ def main():
     parser.add_argument('repo', type=Path)
     parser.add_argument('revision', help='full mr commit to test')
     parser.add_argument('work', type=Path, help='new directory for the checkout and its review bundle')
+    parser.add_argument('--wallet', type=Path, required=True, help='wallet finalizer checkout')
+    parser.add_argument('--check-only', action='store_true', help='check revisions without building')
     args = parser.parse_args()
     if not re.fullmatch(r'[0-9a-f]{40}', args.revision):
         parser.error('supply a full commit ID')
+    try:
+        wallet = subprocess.check_output(['git', '-C', args.wallet.resolve(), 'rev-parse', 'HEAD'],
+                                         text=True).strip()
+        check_writers(args.revision, wallet)
+    except (ValueError, subprocess.CalledProcessError) as error:
+        parser.error(str(error))
+    if args.check_only:
+        return
     work = args.work.resolve()
     work.mkdir(mode=0o700, exist_ok=False)
     src, bundle, cargo, tmp = (work / n for n in ('src', 'bundle', 'cargo-home', 'tmp'))
@@ -76,6 +112,10 @@ def main():
                TMPDIR=str(tmp), RUSTUP_TOOLCHAIN=toolchain, CARGO_NET_OFFLINE='true')
     subprocess.run(['cargo', 'build', '--offline', '--locked', '-p', 'mr-sitting', '-p', 'mr-codec',
                     '--bin', 'mr-sitting', '--bin', 'w3-public-file'], cwd=src, env=env, check=True)
+    for case in ('import', 'export'):
+        subprocess.run([sys.executable, '-B', ROOT / 'tests/accept.py', case, '--component'],
+                       env=dict(env, W3_PUBLIC_CODEC=str(work / 'target/debug/w3-public-file'),
+                                W3_TEST_WORK=str(tmp)), check=True)
     for binary, name in [('mr-sitting', 'review-mr-sitting'), ('w3-public-file', 'review-codec')]:
         subprocess.run(['objcopy', '--strip-debug', work / 'target/debug' / binary, bundle / name],
                        check=True)

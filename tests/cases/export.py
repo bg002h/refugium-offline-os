@@ -271,6 +271,7 @@ def line_at(place,value):
 
 
 REFUSED_PLANS = [
+    ('a seat card missing its second part',repacked(lambda lines:lines.pop(9))),
     ('a payload plan with a free line',repacked(lambda l:l.insert(-1,'note fixture'))),
     ('a payload plan with a record that is no card string',repacked(line_at(6,'record fixture only'))),
     ('a payload plan with a string under another kind',repacked(line_at(5,'card 1 mk1'))),
@@ -321,6 +322,8 @@ def wallet_values(root,result,leaves_changed,require):
     exported=[name for name,change in REFUSED_PLANS if leaves_changed(with_plans(change(plan)))]
     if leaves_changed(with_plans(plan,plan)): exported.append('two payload plans numbered alike')
     for name,value in (
+            ('an undecodable card with valid letters','mr1'+'q'*48),
+            ('an undecodable seat part with valid letters','@0=mk1'+'q'*48),
             ('a seat number that is none','@x='+mk1),
             ('a seat card that is no card string','@0=fixture only'),
             ('a card with words after it',card+' fixture only'),
@@ -384,9 +387,51 @@ def results(root,work,command,require,binary):
         if leaves(*changed('cold',change)): exported.append(name)
     for name,base,change in REFUSED_ON:
         if leaves(*changed(base,change)): exported.append(name)
-    # The hot wallet's arg words are one word each; a cold wallet has none.
-    require(leaves(*changed('hot',added('arg one-word'))),'valid result refused: one more arg word')
-    require(leaves(*changed('cold',added('record @7=fixture'))),'valid result refused: a typed record')
+    def key(result):
+        return next(l.split('=',1)[1] for l in result['core']['handback'].splitlines()
+                    if l.startswith('record @'))
+    public=key(real['cold'][0])
+    require(leaves(*changed('cold',added('record @7='+public))),'valid typed record refused')
+    # The current wallet labels the parent records. The hot fixture predates those labels.
+    require(leaves(*changed('hot',lambda r:closing(r,'arg [','arg @0=['))),
+            'valid labelled parent record refused')
+    # Card strings that a decoder could repair, and lone parts whose own checksum is right.
+    def flipped(text): return text[:-1]+('q' if text[-1]!='q' else 'p')
+    def one_wrong(r):
+        inside(r,'inventory',lambda rows:rows[1].__setitem__(1,[*rows[1][1][:2],flipped(mk1)]))
+        r['receipt']['items'][1]['kind']='mk1'
+    mk1=next(v for _,_,v in json.loads(real['cold'][0]['core']['inventory'])[1] if v.startswith('mk1'))
+    if leaves(*changed('cold',one_wrong)): exported.append('an mk1 string with one wrong character')
+    lone={'mr1':'mr1p7g4gsgqy9qzz9u34gvgqrzg6027ejqyrpqqxpxrgyg5r3f8z5j862elvez52xxu',
+          'md1':'md1psgcyqsqyqfdsssj5qqcqz6qu79mg9p2sghwsv0jskp2rsal4egzsuprdssyhwl43r'}
+    second='md1psgcyqsg8ndxfl63kufyfsjwlt2vkk2nlqmlvch5n4shwf72gqrlpypltrdlamj'
+    plan=json.loads((root/'tests/fixtures/public-wallet-values.json').read_bytes())['payload_plan']
+    for kind,parts in (('mr1',[lone['mr1']]),('md1',[lone['md1']]),('md1',[lone['md1'],second])):
+        rows=['card 5 '+kind]+['record '+part for part in parts]
+        if leaves(*changed('cold',with_plans(repacked(lambda l:l.__setitem__(slice(-1,-1),rows))(plan)))):
+            exported.append(f'a payload with {len(parts)} part of an {kind} card')
+    def lone_card(r):
+        closing(r,'card '+r['core']['card'][0],'card '+lone['mr1']);r['core']['card'][0]=lone['mr1']
+    if leaves(*changed('cold',lone_card)): exported.append('a core card without its other part')
+    # Each value of the phone check, one at a time.
+    lines=real['hot'][0]['core']['closing'].split('\n')
+    def after(flag): return lines[lines.index('arg '+flag)+1]
+    for flag,value in (('--hot-record','fixture'),('--hot-key','fixture'),('--hot-parent-passphrase','fixture'),
+                       ('--hot-parent-fp','fixture'),('--first-hot-child','fixture')):
+        change=lambda r:closing(r,'arg '+flag+'\n'+after(flag),'arg '+flag+'\narg '+value)
+        if leaves(*changed('hot',change)): exported.append('a free value of '+flag)
+    for kind in ('md1','mr1','mk1'):
+        def broken(r):
+            inside(r,'inventory',lambda rows:rows[1][1].__setitem__(2,kind+'q'*48))
+            r['receipt']['items'][1]['kind']=kind
+        if leaves(*changed('cold',broken)): exported.append('undecodable '+kind+' inventory part')
+    for label,value in [('wrong network',key(fixture('main')[0])),('plain text','fixture'),
+                        ('seed words','abandon '*11+'about'),('private key prefix','[12345678/1h]tprv')]:
+        if leaves(*changed('cold',added('record @7='+value))): exported.append(label)
+    for word in ('one-word','--passphrase','--passphrase=fixture','--network'):
+        if leaves(*changed('hot',added('arg '+word))): exported.append('unexpected closing argument')
+    if leaves(*changed('hot',lambda r:closing(r,'arg signet','arg main'))):
+        exported.append('phone check on a different network')
     if leaves(*changed('cold',added('arg fixture'))):
         exported.append('arg words without a phone wallet')
     for key in ('core_sha256','inventory_sha256'):

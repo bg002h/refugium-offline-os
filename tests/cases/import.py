@@ -30,7 +30,10 @@ def check(root,work,command,require,blocked,component):
                 'unsafe import or source changed')
         return answer.returncode==0
     require(takes(approval()),'valid approval refused')
-    for bad in (approval(format='refugium-offline-sitting-2'),approval(plan=invalid.decode()),
+    require(takes(approval(tip_source='typed',node_height=1,node_median_time=2,
+                           typing_confirmed=True,owner_heir=False,receipt_states=['verified'])),
+            'current approval fields refused')
+    for bad in (approval(extra='fixture'),approval(format='refugium-offline-sitting-2'),approval(plan=invalid.decode()),
                 approval(plan=good.decode()+'\n'),approval(plan=None),good,b'{}',b'',
                 approval(filler='x'*(1024*1024))):
         require(not takes(bad),'unsafe import or source changed')

@@ -68,7 +68,8 @@ The W3 screen title is **Transfer files**. Its actions are **Read a plan**, **Sa
 | D08 | No eligible drive | `Connect a USB transfer drive, then select it here.` |
 | D09 | Ineligible, ambiguous or changed device | `This drive cannot be used for this transfer. Select the intended USB drive again.` |
 | D10 | Unsupported filesystem | `This stick accepts FAT32 transfer drives. Choose another drive.` |
-| D11 | Invalid, unsafe or mismatched public file | `This file is not a valid plan or approval, or a matching hand-back or result. No file was copied.` |
+| D11 | Invalid, unsafe or mismatched public file other than a result | `This file is not a valid plan or approval, or a matching hand-back. No file was copied.` |
+| D21 | Result refused before copying | `This result does not match the approved sitting or the format this stick expects. No file was copied. The result is only in memory and will be lost at power-off. Leave this computer on and keep your written backups.` |
 | D12 | Name collision | `A file with this name already exists. It was left unchanged.` |
 | D13 | I/O failure or removal | `The transfer did not finish. Reconnect the drive and check its files before trying again.` |
 | D14 | Successful export after durable write and unmount | `Public file saved. You can remove the transfer drive.` |

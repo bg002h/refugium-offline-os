@@ -25,6 +25,34 @@ fn approved_plan(id: &str, input: &[u8]) -> Option<(Value, String)> {
     if approval["format"] != "refugium-offline-sitting-3" {
         return None;
     }
+    // Fields emitted by the offline-sitting-3 writer, including the optional
+    // route marker, receipt states and typed tip confirmation.
+    let known = [
+        "format",
+        "network",
+        "height",
+        "median_time",
+        "clock",
+        "names",
+        "policy",
+        "kits",
+        "consents",
+        "receipt_states",
+        "configuration",
+        "plan",
+        "owner_heir",
+        "tip_source",
+        "node_height",
+        "node_median_time",
+        "typing_confirmed",
+    ];
+    if approval
+        .as_object()?
+        .keys()
+        .any(|k| !known.contains(&k.as_str()))
+    {
+        return None;
+    }
     let text = approval["plan"].as_str()?.to_owned();
     let item = plan::parse(text.as_bytes()).ok()?;
     (plan::write(&item) == text.as_bytes()).then_some((approval, text))
@@ -34,7 +62,9 @@ fn approved_plan(id: &str, input: &[u8]) -> Option<(Value, String)> {
 fn release(version: &str) -> bool {
     version.len() <= 24
         && version.starts_with(|c: char| c.is_ascii_digit())
-        && version.bytes().all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
+        && version
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
 }
 
 fn answers(plan_bytes: &[u8], input: &[u8]) -> Option<String> {
@@ -91,8 +121,22 @@ fn seed_name(text: &str) -> bool {
 }
 
 fn card_string(kind: &str, text: &str) -> bool {
-    text.strip_prefix(kind)
-        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| CARD_CHARACTERS.contains(c)))
+    if !text.starts_with(kind)
+        || !text[kind.len()..]
+            .chars()
+            .all(|c| CARD_CHARACTERS.contains(c))
+    {
+        return false;
+    }
+    // A kit can hold just one part of a card. Read the string layer
+    // without accepting error correction on program-written records.
+    match kind {
+        "mr1" => mr_codec::codex32::unwrap(text).is_ok(),
+        "md1" => md_codec::codex32::unwrap_string(text).is_ok(),
+        "mk1" => mk_codec::string_layer::bch::decode_string(text)
+            .is_ok_and(|s| s.corrections_applied == 0),
+        _ => false,
+    }
 }
 
 /// A field that holds JSON as text, in the compact form that the wallet writes.
@@ -100,6 +144,68 @@ fn compact(value: &Value) -> Option<Value> {
     let text = value.as_str()?;
     let inner: Value = serde_json::from_str(text).ok()?;
     (inner.to_string().as_bytes() == text.as_bytes()).then_some(inner)
+}
+
+/// Reuse the writer's origin and extended public key parser.
+fn public_key(key: &str, network: &str) -> bool {
+    mr_codec::plates::parse_record(1, key).is_ok_and(|record| {
+        record.xpub.network
+            == if network == "main" {
+                bitcoin::NetworkKind::Main
+            } else {
+                bitcoin::NetworkKind::Test
+            }
+    })
+}
+
+fn seat_record(word: &str, network: &str) -> bool {
+    word.strip_prefix('@')
+        .and_then(|v| v.split_once('='))
+        .is_some_and(|(seat, key)| number(seat) && public_key(key, network))
+}
+
+/// The phone check as printed by parentage_step and expanded by the wallet.
+/// Older wallets omitted the seat labels on the parent's public records.
+fn phone_check(record: &closing::ClosingIn, hot: &handback::Hot) -> Option<()> {
+    let mut words = record
+        .args
+        .strip_prefix(record.cards.as_slice())?
+        .iter()
+        .map(String::as_str)
+        .peekable();
+    for word in ["--network", &record.network, "--seeds", "-", "--keys"] {
+        if words.next()? != word {
+            return None;
+        }
+    }
+    while words
+        .peek()
+        .is_some_and(|word| public_key(word, &record.network) || seat_record(word, &record.network))
+    {
+        words.next();
+    }
+    let child = format!("{}/{}/{}", hot.letter, hot.words, hot.index);
+    if words.next()? != "--hot-record" || words.next()? != child || words.next()? != "--hot-key" {
+        return None;
+    }
+    for _ in &hot.keys {
+        if !public_key(words.next()?, &record.network) {
+            return None;
+        }
+    }
+    if words.next()? != "--hot-parent-passphrase" || !matches!(words.next()?, "yes" | "no") {
+        return None;
+    }
+    if words.peek() == Some(&"--hot-parent-fp") {
+        words.next();
+        if !hex(words.next()?, 8) {
+            return None;
+        }
+    }
+    (words.next()? == "--first-hot-child"
+        && words.next()? == hot.letter.to_string()
+        && words.next().is_none())
+    .then_some(())
 }
 
 /// The closing record: the wallet's own, for this plan, this hand-back and these card strings.
@@ -113,31 +219,28 @@ fn closing_fits(core: &Value, plan_text: &str, handback_text: &str) -> Option<()
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    // A seat that no seed of the sitting fills: `@<seat>=` and the text the holder typed.
-    let typed = |value: &String| {
-        value
-            .strip_prefix('@')
-            .and_then(|rest| rest.split_once('='))
-            .is_some_and(|(seat, key)| number(seat) && !key.is_empty())
-    };
-    let phone = planned.hot.is_some() && answer.hot.is_some();
+    // Unlike an individual kit item, the closing contains the complete card.
+    mr_codec::chunked::decode_strings(&cards, planned.network.parse().ok()?).ok()?;
+    match (&planned.hot, &answer.hot) {
+        (Some(_), Some(hot)) => phone_check(&record, hot)?,
+        _ if !record.args.is_empty() => return None,
+        _ => {}
+    }
     (closing::write_i8(&record) == text.as_bytes()
         && record.network == planned.network
         && record.plan_id == planned.plan_id
         && record.plan_sha256 == sha256(plan_text.as_bytes())
         && record.handback_sha256 == sha256(handback_text.as_bytes())
         && record.cards == cards
-        && record.records.iter().all(typed)
         && record
-            .args
+            .records
             .iter()
-            .all(|word| !word.contains(char::is_whitespace))
-        && (phone || record.args.is_empty()))
+            .all(|v| seat_record(v, &planned.network)))
     .then_some(())
 }
 
 /// Payload `x` of `y` of a kit payload plan: public card strings and their digest.
-fn payload_plan(text: &str, x: usize, y: usize) -> Option<()> {
+fn payload_plan(text: &str, x: usize, y: usize, network: mr_codec::Network) -> Option<()> {
     let mut lines = text.strip_suffix("\nend\n")?.split('\n');
     if lines.next()? != "refugium-kit-payload 1"
         || !hex(lines.next()?.strip_prefix("set ")?, 16)
@@ -148,35 +251,54 @@ fn payload_plan(text: &str, x: usize, y: usize) -> Option<()> {
     let digest = lines.next()?;
     let count = lines.next()?;
     let mut records = Vec::new();
-    // The kind of the card being read, and whether it has a string yet.
-    let (mut cards, mut kind, mut held) = (0, "", true);
-    for line in lines {
-        if let Some(card) = line.strip_prefix("card ") {
-            let (place, word) = card.split_once(' ')?;
-            cards += 1;
-            if !held || place != cards.to_string() || !["mr1", "mk1", "md1"].contains(&word) {
-                return None;
-            }
-            (kind, held) = (word, false);
-        } else {
-            let string = line.strip_prefix("record ")?;
-            if kind.is_empty() || !card_string(kind, string) {
+    // A payload row holds every part of one card, in writer order.
+    let mut lines = lines.peekable();
+    let mut cards = 0;
+    while let Some(line) = lines.next() {
+        let (place, kind) = line.strip_prefix("card ")?.split_once(' ')?;
+        cards += 1;
+        if place != cards.to_string() {
+            return None;
+        }
+        let start = records.len();
+        while let Some(string) = lines.peek().and_then(|l| l.strip_prefix("record ")) {
+            if !card_string(kind, string) {
                 return None;
             }
             records.push(string);
-            held = true;
+            lines.next();
+        }
+        let parts = &records[start..];
+        match (kind, parts) {
+            (_, []) => return None,
+            ("mr1", _) => {
+                mr_codec::chunked::decode_strings(parts, network).ok()?;
+            }
+            ("mk1", _) => {
+                mk_codec::key_card::decode(parts).ok()?;
+            }
+            ("md1", [one]) => {
+                md_codec::decode_md1_string(one).ok()?;
+            }
+            ("md1", _) => {
+                md_codec::chunk::reassemble(parts).ok()?;
+            }
+            _ => return None,
         }
     }
     let public = sealed::format_hash(&sealed::public_data_hash(&records, false));
-    (held
-        && !records.is_empty()
+    (!records.is_empty()
         && digest == format!("digest {public}")
         && count == format!("records {}", records.len()))
     .then_some(())
 }
 
 /// The kit inventory: `[closing SHA-256, [[kit, label, value]], [payload plan]]`.
-fn inventory_fits(inventory: &Value, closing_sha256: &str) -> Option<()> {
+fn inventory_fits(
+    inventory: &Value,
+    closing_sha256: &str,
+    network: mr_codec::Network,
+) -> Option<()> {
     let [bound, items, plans] = inventory.as_array()?.as_slice() else {
         return None;
     };
@@ -201,7 +323,7 @@ fn inventory_fits(inventory: &Value, closing_sha256: &str) -> Option<()> {
     plans
         .iter()
         .enumerate()
-        .try_for_each(|(i, text)| payload_plan(text.as_str()?, i + 1, plans.len()))
+        .try_for_each(|(i, text)| payload_plan(text.as_str()?, i + 1, plans.len(), network))
 }
 
 /// One public value of a holder's kit: a card string, a seat's key, or a line that checks one.
@@ -275,7 +397,15 @@ fn core_fits(id: &str, plan_text: &str, core: &Value) -> Option<()> {
     answers(plan_text.as_bytes(), handback_text.as_bytes())?;
     closing_fits(core, plan_text, handback_text)?;
     let bound = sha256(core["closing"].as_str()?.as_bytes());
-    inventory_fits(&compact(&core["inventory"])?, &bound)?;
+    inventory_fits(
+        &compact(&core["inventory"])?,
+        &bound,
+        plan::parse(plan_text.as_bytes())
+            .ok()?
+            .network
+            .parse()
+            .ok()?,
+    )?;
     holders_fit(&compact(&core["holders"])?, &bound, digest)
 }
 
