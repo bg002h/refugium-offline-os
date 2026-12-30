@@ -36,7 +36,21 @@ def public_answers(source):
 
     known = {'&coins': vector('c_coins'), '&words': vector('c_words'),
              'PW_FLIPS': constant('PW_FLIPS'), 'PW_CHECK': constant('PW_CHECK')}
-    sequence = re.search(r'pub fn c_answers\(\) -> String \{.*?script\(&\[(.*?)\]\)', source, re.S)[1]
+    # The pinned helper builds c_answers from three arrays. Keep the
+    # ordering explicit and stop if a later writer changes their composition.
+    def capture(pattern):
+        match = re.search(pattern, source, re.S)
+        if not match:
+            raise ValueError('unexpected public sitting answer sequence')
+        return match[1]
+
+    capture(r'pub fn c_answers\(\) -> String \{\s*let v: Vec<String> = (c_to_wallet\(\))'
+            r'\s*\.into_iter\(\)\s*\.chain\(after_wallet_no_steel\(\)\)')
+    wallet = capture(r'pub fn c_to_wallet\(\) -> Vec<String> \{[^}]*?\[([^\]]+)\]')
+    plates = capture(r'pub const PLATES: \[&str; 6\] = \[([^\]]+)\];')
+    rest = capture(r'pub fn after_wallet_no_steel\(\) -> Vec<String> \{\s*plates_answers\(\)'
+                   r'\s*\.into_iter\(\)\s*\.chain\(\[([^\]]+)\]')
+    sequence = ','.join((wallet, plates, rest))
     answers = []
     for value in sequence.split(','):
         token = value.strip()
