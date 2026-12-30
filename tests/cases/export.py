@@ -395,6 +395,31 @@ def results(root,work,command,require,binary):
     # The current wallet labels the parent records. The hot fixture predates those labels.
     require(leaves(*changed('hot',lambda r:closing(r,'arg [','arg @0=['))),
             'valid labelled parent record refused')
+    # Card strings that a decoder could repair, and lone parts whose own checksum is right.
+    def flipped(text): return text[:-1]+('q' if text[-1]!='q' else 'p')
+    def one_wrong(r):
+        inside(r,'inventory',lambda rows:rows[1].__setitem__(1,[*rows[1][1][:2],flipped(mk1)]))
+        r['receipt']['items'][1]['kind']='mk1'
+    mk1=next(v for _,_,v in json.loads(real['cold'][0]['core']['inventory'])[1] if v.startswith('mk1'))
+    if leaves(*changed('cold',one_wrong)): exported.append('an mk1 string with one wrong character')
+    lone={'mr1':'mr1p7g4gsgqy9qzz9u34gvgqrzg6027ejqyrpqqxpxrgyg5r3f8z5j862elvez52xxu',
+          'md1':'md1psgcyqsqyqfdsssj5qqcqz6qu79mg9p2sghwsv0jskp2rsal4egzsuprdssyhwl43r'}
+    second='md1psgcyqsg8ndxfl63kufyfsjwlt2vkk2nlqmlvch5n4shwf72gqrlpypltrdlamj'
+    plan=json.loads((root/'tests/fixtures/public-wallet-values.json').read_bytes())['payload_plan']
+    for kind,parts in (('mr1',[lone['mr1']]),('md1',[lone['md1']]),('md1',[lone['md1'],second])):
+        rows=['card 5 '+kind]+['record '+part for part in parts]
+        if leaves(*changed('cold',with_plans(repacked(lambda l:l.__setitem__(slice(-1,-1),rows))(plan)))):
+            exported.append(f'a payload with {len(parts)} part of an {kind} card')
+    def lone_card(r):
+        closing(r,'card '+r['core']['card'][0],'card '+lone['mr1']);r['core']['card'][0]=lone['mr1']
+    if leaves(*changed('cold',lone_card)): exported.append('a core card without its other part')
+    # Each value of the phone check, one at a time.
+    lines=real['hot'][0]['core']['closing'].split('\n')
+    def after(flag): return lines[lines.index('arg '+flag)+1]
+    for flag,value in (('--hot-record','fixture'),('--hot-key','fixture'),('--hot-parent-passphrase','fixture'),
+                       ('--hot-parent-fp','fixture'),('--first-hot-child','fixture')):
+        change=lambda r:closing(r,'arg '+flag+'\n'+after(flag),'arg '+flag+'\narg '+value)
+        if leaves(*changed('hot',change)): exported.append('a free value of '+flag)
     for kind in ('md1','mr1','mk1'):
         def broken(r):
             inside(r,'inventory',lambda rows:rows[1][1].__setitem__(2,kind+'q'*48))
