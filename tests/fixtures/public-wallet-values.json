@@ -1,0 +1,5 @@
+{
+ "payload_plan": "refugium-kit-payload 1\nset bcbad25a4bad34a4\npayload 1 of 1\ndigest c502 c1b4 5d0e 1821 db05 8920 8c13 bb0c\nrecords 6\ncard 1 mr1\nrecord mr1ppgqs30yd2rzqqgj74anyqpqggqpsfs2ye5hdsqpejxq9uynf4ztqxx8ufgq7d4a4k5pz0mzy\ncard 2 mk1\nrecord mk1ppud5ypqpcqeyuk4s6x8ufgqlcpue0vssqygrqyqsqygrqyqsqyqgdv8eukzwm62nd2r29k222un0dak94cxl6zuarshquudkdvnydlqk3sv\nrecord mk1ppud5ypp3s3que6jsgd6caqx5adgy2grwy0ygr9gpfw0lecl2zmdnpd38hxqyw8yend63fjz09ly57q09ptwx6zg4qvjmaz6dcvfc6g5d\ncard 3 mr1\nrecord mr1ppgqs30yd2rzqqgj74anyqpqggqpsfs2ye5hdsqpejxq9uynf4ztqxx8ufgq7d4a4k5pz0mzy\ncard 4 mk1\nrecord mk1ppay94pqpcqeyuk4s6dx5fvqlcpue0vssqygrqyqsqygpqyqsqyqgdv8eutaeecz7qknq3hrhwuhnmh73lskjz9v2ghy79j6340r2afvkkur\nrecord mk1ppay94ppgwfe0xylqnymu87dk285xpcr597g4eyzh29tyvrw9ejqgqhkrlw43s0dmzrjhavp078mwhgwft57jz6sggymgemf38l87dx9k\nend\n",
+ "seat_check": "--seat-check 0b4cbbabc948663e:@0=sc:fb2a-62a5-d620-5193-1d8d-d9e2-8520-e68d",
+ "seat_key": "seat key: seat @1 (letter C): origin path m/270028'/1'/1', xpub tpubDCMDpeEUw9snFSDK38jXSCy1sqs3vLfmdZ8tmz2wybJUJcvftcyMohzYZtCRbZma3PefyvS6hc5nqVg9G3sBH6QvEBEN3Q5hCMDa1B14y8D, fingerprint 8c7e2500"
+}
