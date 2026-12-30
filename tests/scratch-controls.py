@@ -380,6 +380,7 @@ class Holder(unittest.TestCase):
         (self.root / 'usr/lib/refugium').mkdir(parents=True, exist_ok=True)
         if installed:
             (self.root / 'usr/lib/refugium/scratch-ui').write_bytes(UI.read_bytes())
+        self.assertEqual(EMULATOR.read_bytes().splitlines()[0], b'#!/usr/bin/python3 -I')
         module = runpy.run_path(str(EMULATOR), run_name='emulator')
         return module['temporary_files']('/run/user/1000', self.root)
 
