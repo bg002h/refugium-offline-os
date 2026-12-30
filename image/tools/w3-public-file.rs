@@ -30,12 +30,21 @@ fn approved_plan(id: &str, input: &[u8]) -> Option<(Value, String)> {
     (plan::write(&item) == text.as_bytes()).then_some((approval, text))
 }
 
+/// A release number such as 0.1.0-alpha.8: too short for a seed string or a key.
+fn release(version: &str) -> bool {
+    version.len() <= 24
+        && version.starts_with(|c: char| c.is_ascii_digit())
+        && version.bytes().all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
+}
+
 fn answers(plan_bytes: &[u8], input: &[u8]) -> Option<String> {
     let submitted = plan::parse(plan_bytes).ok()?;
     let answer = handback::parse(input).ok()?;
     (answer.plan_id == submitted.plan_id
         && answer.network == submitted.network
         && answer.plan_sha256 == sha256(plan_bytes)
+        && answer.check_plan_coverage(&submitted).is_ok()
+        && release(&answer.made_by_version)
         && handback::write(&answer) == input)
         .then_some(submitted.plan_id)
 }
@@ -62,7 +71,8 @@ fn filled(value: &Value) -> Option<&str> {
 }
 
 fn number(text: &str) -> bool {
-    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
+    // Seats go up to 255 and roots to 15.
+    (1..=3).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
 }
 
 fn hex(text: &str, length: usize) -> bool {

@@ -86,6 +86,20 @@ def of(kind,value):
     return lambda result:closing(result,line(result,kind),kind+' '+value)
 
 
+def handed(old,new):
+    """Change the hand-back inside a result; the closing record and made_by follow it."""
+    def change(result):
+        was=line(result,'handback-sha256')
+        assert old in result['core']['handback'],old
+        result['core']['handback']=result['core']['handback'].replace(old,new,1)
+        closing(result,was,'handback-sha256 '+sha(result['core']['handback'].encode()))
+        result['receipt']['made_by']=result['receipt']['made_by'].replace(old,new)
+    return change
+
+
+ONE_WORD = 'fixture-only-fixture-only-fixture'
+
+
 def added_item(kind,label,kit=None,state='verified',copies=({'form':'steel'},)):
     """One item after the inventory's."""
     def change(result):
@@ -149,6 +163,9 @@ REFUSED_CORE = [
     ('an inventory with no item',no_item),
     ('an item without a kit',blank(0,'kit')),
     ('an item without a label',blank(1,'label')),
+    ('a hand-back whose version is one long word',handed('mr-sitting 0.1.0-alpha.8','mr-sitting '+ONE_WORD)),
+    ('a hand-back person that the plan does not name',handed('person dave','person '+ONE_WORD)),
+    ('a root number of four digits',lambda r:inside(r,'holders',lambda v:v[1][0].__setitem__(3,['root 1000']))),
 ]
 
 COPY = {'form':'paper'}
@@ -332,7 +349,7 @@ def results(root,work,command,require,binary):
                 'private or unmatched file exported')
         return answer.returncode==0
 
-    real={name:fixture(name) for name in ('cold','hot','skip','owner-heir')}
+    real={name:fixture(name) for name in ('cold','hot','skip','owner-heir','emergency')}
     for name,(result,approval) in real.items():
         data=(root/f'tests/fixtures/public-result-{name}.json').read_bytes()
         require(compact(result)==data,f'the {name} fixture is not in the written form')
@@ -345,26 +362,15 @@ def results(root,work,command,require,binary):
 
     for name,change in (('added items',extras),('an item printed and not read back',unread)):
         require(leaves(*changed('cold',change)),f'valid result refused: {name}')
+    require(leaves(*changed('hot',put(['receipt','seeds',0,'origin'],'phone child of B'))),
+            'valid result refused: a phone wallet grown from a seed')
     wallet=wallet_values(root,real['cold'][0],lambda change:leaves(*changed('cold',change)),require)
 
-    # The network name alone turned to main, with no key in the hand-back: the verified receipt is
-    # accepted, the skipped one never.
-    result,approval=copy.deepcopy(real['cold'])
-    value=json.loads(approval)
-    value['network']='main'
-    value['plan']=value['plan'].replace('network signet','network main').replace('/1h/','/0h/')
-    approval=compact(value)
-    core=result['core']
-    core['approval']=sha(approval)
-    header=core['handback'].split('\n\n')[0]+'\n'
-    core['handback']=header.replace('network signet','network main').replace(
-        line(result,'plan-sha256'),'plan-sha256 '+sha(value['plan'].encode()))
-    old={word:line(result,word) for word in ('network','plan-sha256','handback-sha256')}
-    for word,new in (('network','main'),('plan-sha256',sha(value['plan'].encode())),
-                     ('handback-sha256',sha(core['handback'].encode()))):
-        closing(result,old[word],f'{word} {new}')
-    result['receipt']['network']='main';sums(result)
-    require(leaves(compact(result),approval),'valid result refused: a main wallet')
+    # A main wallet: the verified receipt is accepted, the skipped one never.
+    data=(root/'tests/fixtures/public-result-main.json').read_bytes()
+    approval=(root/'tests/fixtures/public-result-main-approval.json').read_bytes()
+    result=json.loads(data)
+    require(leaves(data,approval),'valid result refused: a main wallet')
     result['receipt']['test_network_skip']=True
     for item in result['receipt']['items']: item.update(state='skipped-test-network',copies=[])
     for row in result['receipt']['recovery']: row['restorable']=False
