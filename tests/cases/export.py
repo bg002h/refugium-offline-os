@@ -271,6 +271,7 @@ def line_at(place,value):
 
 
 REFUSED_PLANS = [
+    ('a seat card missing its second part',repacked(lambda lines:lines.pop(9))),
     ('a payload plan with a free line',repacked(lambda l:l.insert(-1,'note fixture'))),
     ('a payload plan with a record that is no card string',repacked(line_at(6,'record fixture only'))),
     ('a payload plan with a string under another kind',repacked(line_at(5,'card 1 mk1'))),
