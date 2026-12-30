@@ -62,6 +62,10 @@ A system service opens the folder at boot, before the holder session, and closes
 
 The terminal, and what runs in it, gets `/mnt/secure/tmp` as its temporary folder (`TMPDIR`). The sitting program keeps its own working files where it did before, in the session's runtime folder in ordinary memory.
 
+A terminal waits about one second for a wipe to finish. If it takes longer, that terminal silently uses ordinary memory for temporary files until you close it. Open a new terminal after the wipe finishes.
+
+The startup check verifies the mapping name, UUID and backing device. It cannot confirm the cipher or key. Those depend on the privileged program that opens the folder.
+
 When the scratch folder is full, a program may silently use ordinary memory instead. For example, Python can choose `/tmp` when it cannot create a temporary file in `TMPDIR`.
 
 The panel warning reflects startup. Open the warning or “Wipe scratch folder” to check current availability and space. You can cancel without wiping. Neither window can tell where an application has already put its files.
