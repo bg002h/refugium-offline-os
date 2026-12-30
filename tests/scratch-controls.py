@@ -43,13 +43,13 @@ ANSWERS = {
     'none': 'There is no scratch folder to wipe. Nothing was changed.',
     'check-failed': 'Nothing was wiped. The state of the folder could not be checked. Power off to clear memory.',
     'close-failed': 'Not wiped. The folder is closed to you, but its key may still be in memory. '
-                    'Try again, or power off.',
+                    'New terminals use ordinary memory for temporary files. Close open terminals. Try again, or power off.',
     'flush-failed': 'Wiped: the key is destroyed. But a memory buffer could not be flushed and no new folder '
-                    'was opened. Close open terminal windows. Power off to clear memory.',
+                    'was opened. New terminals use ordinary memory for temporary files. Close open terminal windows. Power off to clear memory.',
     'reopen-failed': 'Wiped. A new folder could not be opened. Temporary files stay in ordinary memory until '
                      'power-off. Close open terminal windows; new ones use ordinary memory.',
     'unavailable': 'The wipe control is not available. Nothing was wiped. Power off to clear memory.',
-    'unknown': 'No clear answer from the system. The folder may not be wiped. Power off to clear memory.',
+    'unknown': 'No clear answer. Another wipe may be running. Wait for its result. If there is none, the wipe is unconfirmed. Power off to clear memory.',
 }
 BANNER = 'No encrypted scratch folder: temporary files stay in ordinary memory until power-off. You can go on.'
 EXPLAIN = ('The encrypted scratch folder is not available.\n'
@@ -166,6 +166,7 @@ class Holder(unittest.TestCase):
         for directory in ('proc/self', 'mnt/secure', 'run', 'etc/refugium'):
             (self.root / directory).mkdir(parents=True)
         (self.root / 'proc/self/mountinfo').write_text(ROW)
+        (self.root / 'mnt/secure/tmp').mkdir(mode=0o700)
         self.ui = runpy.run_path(str(UI))
 
     def serve(self, reply):
@@ -198,6 +199,9 @@ class Holder(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.ui['wipe'](self.root, read)
+        if reply is not None:
+            thread.join(timeout=2)
+            self.assertFalse(thread.is_alive())
         return out.getvalue(), asked
 
     def test_the_window_asks_once_and_wipes_on_y(self):
@@ -214,9 +218,11 @@ class Holder(unittest.TestCase):
         for typed in (['', ''], ['n', ''], ['yes', ''], ['Y', ''], []):
             with self.subTest(typed):
                 (self.root / SOCKET.lstrip('/')).unlink(missing_ok=True)
-                output, asked = self.window(typed, 'wiped\n')
+                from unittest.mock import patch
+                with patch.object(socket, 'socket') as request:
+                    output, _ = self.window(typed)
+                    request.assert_not_called()
                 self.assertEqual(output, QUESTION + 'Cancelled. Nothing was changed.\nPress Enter to close this window.\n')
-                self.assertEqual(asked, [])
 
     def test_no_socket_means_nothing_was_wiped(self):
         output, _ = self.window(['y', ''])
@@ -230,13 +236,48 @@ class Holder(unittest.TestCase):
                 self.assertIn(ANSWERS['unknown'] + '\n', output)
                 self.assertNotIn('Wiped', output)
 
+    def test_cancel_does_not_create_a_missing_folder(self):
+        tmp = self.root / 'mnt/secure/tmp'
+        tmp.rmdir()
+        output, _ = self.window(['n', ''])
+        self.assertIn('Cancelled. Nothing was changed.', output)
+        self.assertFalse(tmp.exists())
+
+    def test_warning_rechecks_after_recovery(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.ui['explain'](lambda *_: '', self.root)
+        self.assertIn('The scratch folder is available again.', out.getvalue())
+        self.assertNotIn(EXPLAIN, out.getvalue())
+
+    def test_wipe_panel_checks_before_asking_even_if_startup_succeeded(self):
+        from unittest.mock import patch
+        for field in ('f_bavail', 'f_favail'):
+            with self.subTest(field=field), patch.object(os, 'statvfs') as space:
+                space.return_value.f_files = 128
+                space.return_value.f_bavail = space.return_value.f_favail = 1
+                setattr(space.return_value, field, 0)
+                output, _ = self.window(['n', ''])
+                self.assertIn('The scratch folder is full.', output)
+                self.assertIn('ordinary memory', output)
+                self.assertIn('Cancelled. Nothing was changed.', output)
+        with patch.object(os, 'statvfs', side_effect=OSError):
+            output, _ = self.window(['n', ''])
+            self.assertIn('Scratch space could not be checked.', output)
+        (self.root / 'proc/self/mountinfo').write_text('')
+        output, _ = self.window(['n', ''])
+        self.assertIn('The encrypted scratch folder is not available.', output)
+        self.assertIn('Cancelled. Nothing was changed.', output)
+
     def test_the_warning_explains_and_waits(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.ui['explain'](lambda *_: '')
+            (self.root/'proc/self/mountinfo').write_text('')
+            self.ui['explain'](lambda *_: '', self.root)
         self.assertEqual(out.getvalue(), EXPLAIN + 'Press Enter to close this window.\n')
 
     def test_the_folder_is_usable_only_when_the_mapping_is_mounted_and_writable(self):
+        (self.root / 'mnt/secure/tmp').rmdir()
         folder = self.ui['temporary_folder']
         self.assertEqual(folder(self.root), '/mnt/secure/tmp')
         self.assertEqual((self.root / 'mnt/secure/tmp').stat().st_mode & 0o777, 0o700)
@@ -341,6 +382,24 @@ class Holder(unittest.TestCase):
             (self.root / 'usr/lib/refugium/scratch-ui').write_bytes(UI.read_bytes())
         module = runpy.run_path(str(EMULATOR), run_name='emulator')
         return module['temporary_files']('/run/user/1000', self.root)
+
+    def test_folder_owner_and_wipe_timeout(self):
+        from unittest.mock import patch
+        self.assertEqual(self.ui['temporary_folder'](self.root), '/mnt/secure/tmp')
+        with patch.object(os, 'getuid', return_value=os.getuid() + 1):
+            self.assertIsNone(self.ui['temporary_folder'](self.root))
+        with patch.object(socket, 'socket') as factory:
+            conn = factory.return_value.__enter__.return_value
+            conn.recv.side_effect = TimeoutError()
+            self.assertEqual(self.ui['ask_to_wipe'](self.root), 'unknown')
+            conn.settimeout.assert_called_once_with(300)
+
+    def test_the_terminal_waits_for_a_wipe_to_reopen_the_folder(self):
+        from unittest.mock import patch
+        mounts = self.root / 'proc/self/mountinfo'
+        mounts.write_text('')
+        with patch('time.sleep', side_effect=lambda _: mounts.write_text(ROW)):
+            self.assertEqual(self.emulator(), '/mnt/secure/tmp')
 
     def test_the_terminal_puts_temporary_files_in_the_scratch_folder(self):
         self.assertEqual(self.emulator(), '/mnt/secure/tmp')
@@ -469,6 +528,8 @@ class Controls(unittest.TestCase):
         config = (REPO / 'image/session/weston.ini').read_text()
         self.assertIn(launchers('wipe', 3, 'Wipe scratch folder', 'wipe'), config)
         self.assertEqual(config.count('scratch-ui'), 3)
+        # Each standing launcher must have both a staged program and icon.
+        self.assertEqual(config.count('[launcher]'), 3)
         self.assertNotIn('warning', config)
 
     def test_no_key_takes_a_picture_or_a_film_of_the_screen(self):
