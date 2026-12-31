@@ -41,7 +41,7 @@ cp -a --no-preserve=ownership "$here/root/." root/
 # Build the viewer against the Ubuntu libraries used by the guest.
 cc "$here/public-keys.c" $(pkg-config --cflags --libs gtk+-3.0) -o root/usr/local/bin/personal-key-viewer-gtk
 install -Dm0644 "$repo/image/session/refugium-offline.png" root/usr/share/backgrounds/refugium-offline.png
-if [[ -n $seed_creator ]]; then "$repo/scripts/install-seed-creator" root "$seed_creator"; fi
+if [[ -n $seed_creator ]]; then "$repo/scripts/install-seed-creator" root "$seed_creator" "${SEED_CREATOR_SHA256:?set the SHA-256 of the Seed Creator binary}"; fi
 if [[ -n $weston_build ]]; then
     install -m 0755 "$weston_build/clients/weston-desktop-shell" root/usr/libexec/weston-desktop-shell
     install -m 0644 "$weston_build/desktop-shell/desktop-shell.so" root/usr/lib/x86_64-linux-gnu/weston/desktop-shell.so
