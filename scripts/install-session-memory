@@ -44,8 +44,9 @@ done
 install -Dm0755 "$repo/image/stick/power-ui" "$root/usr/lib/refugium/power-ui"
 install -Dm0644 "$repo/image/session/power.png" "$root/usr/share/refugium/icons/power.png"
 system="$root/etc/systemd/system"
-for unit in refugium-poweroff.socket refugium-poweroff@.service; do
+for unit in refugium-poweroff.socket refugium-poweroff@.service refugium-power-key.service; do
     install -Dm0644 "$repo/image/session/$unit" "$system/$unit"
 done
-mkdir -p "$system/sockets.target.wants"
+mkdir -p "$system/sockets.target.wants" "$system/refugium-session.service.wants"
+ln -sfn ../refugium-power-key.service "$system/refugium-session.service.wants/refugium-power-key.service"
 ln -sfn ../refugium-poweroff.socket "$system/sockets.target.wants/refugium-poweroff.socket"

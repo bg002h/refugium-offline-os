@@ -35,6 +35,32 @@ class Inputs(unittest.TestCase):
         self.assertEqual(proc.returncode,2)
         self.assertIn(b'SEED_CREATOR_SHA256',proc.stderr)
 
+    def test_digest_commands(self):
+        """The preview README's own commands give the digests of the files inside the packages."""
+        readme=(ROOT/'preview/signet/README.md').read_text()
+        blocks=[part.split('```')[0] for part in readme.split('```sh\n')[1:]]
+        block,=[text for text in blocks if 'UKI_STUB_SHA256=' in text]
+        files={'systemd-boot-efi':'usr/lib/systemd/boot/efi/linuxx64.efi.stub','busybox-static':'usr/bin/busybox'}
+        tools={
+            'dpkg-query':'echo 1:2-3',
+            'dpkg-deb':'[ "$1" = --fsys-tarfile ] && cat "$2"',
+            'apt-get':'[ "$1" = download ] && shift\nfor want; do [ "${want#*=}" = 1:2-3 ] || exit 1\n'
+                      'tar -cf "${want%%=*}_1%3a2-3_amd64.deb" -C "$PACKAGES/${want%%=*}" .; done'}
+        with tempfile.TemporaryDirectory(dir=ROOT) as work:
+            work=Path(work)
+            (work/'bin').mkdir()
+            for name,text in tools.items():
+                (work/'bin'/name).write_text('#!/bin/sh\n'+text+'\n')
+                (work/'bin'/name).chmod(0o755)
+            for package,name in files.items():
+                (work/package/name).parent.mkdir(parents=True)
+                (work/package/name).write_text(package)
+            env={'PATH':f"{work/'bin'}:{os.environ['PATH']}",'PACKAGES':str(work),'TMPDIR':str(work)}
+            proc=subprocess.run(['bash','-euo','pipefail','-c',block+'\nenv'],env=env,capture_output=True,text=True)
+        self.assertEqual(proc.returncode,0,proc.stderr)
+        for key,package in (('UKI_STUB_SHA256','systemd-boot-efi'),('BUSYBOX_SHA256','busybox-static')):
+            self.assertIn(f'{key}={hashlib.sha256(package.encode()).hexdigest()}',proc.stdout.splitlines())
+
     def test_recipe(self):
         text=' '.join((ROOT/'image/tools/refugium-seed/README.md').read_text().split())
         for phrase in ('discard only its second bit','ASCII digits','first 16 bytes','all 32 bytes'):

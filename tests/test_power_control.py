@@ -72,7 +72,18 @@ class PowerControl(unittest.TestCase):
                 service = (units/'refugium-poweroff@.service').read_text().split('[Service]\n')[1]
                 self.assertEqual(service.splitlines(), ['Type=oneshot', 'StandardInput=socket',
                     'StandardOutput=socket', 'StandardError=journal',
-                    'ExecStart=/usr/bin/systemctl --quiet --no-block poweroff', 'ExecStart=/usr/bin/echo queued'])
+                    """ExecStart=/bin/sh -c 'trap "" TERM; /usr/bin/systemctl --quiet --no-block poweroff && echo queued'"""])
+
+                # The short press is ignored only while the session and the socket run.
+                name = 'refugium-power-key.service'
+                self.assertEqual((units/'refugium-session.service.wants'/name).resolve(strict=True), units/name)
+                config = configparser.ConfigParser()
+                config.read(units/name)
+                bound = 'refugium-session.service refugium-poweroff.socket'
+                self.assertEqual((config['Unit']['BindsTo'], config['Unit']['After']), (bound, bound))
+                self.assertIn('/run/user/1000/wayland-0', config['Service']['ExecStartPre'])
+                self.assertTrue(config['Service']['ExecStart'].startswith(
+                    '/usr/bin/systemd-inhibit --what=handle-power-key --mode=block '))
 
 
 if __name__ == '__main__':

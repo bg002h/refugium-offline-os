@@ -1,0 +1,13 @@
+[Unit]
+Description=Ignore a short power press while the panel has Power off
+# Without the session or the socket this stops, and a short press shuts the computer down again.
+BindsTo=refugium-session.service refugium-poweroff.socket
+After=refugium-session.service refugium-poweroff.socket
+
+[Service]
+TimeoutStartSec=infinity
+ExecStartPre=/bin/sh -c 'until test -S /run/user/1000/wayland-0; do sleep 1; done'
+ExecStart=/usr/bin/systemd-inhibit --what=handle-power-key --mode=block --who=Refugium --why=Panel /usr/bin/sleep infinity
+
+[Install]
+WantedBy=refugium-session.service

@@ -7,5 +7,4 @@ Type=oneshot
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
-ExecStart=/usr/bin/systemctl --quiet --no-block poweroff
-ExecStart=/usr/bin/echo queued
+ExecStart=/bin/sh -c 'trap "" TERM; /usr/bin/systemctl --quiet --no-block poweroff && echo queued'

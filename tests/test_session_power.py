@@ -28,7 +28,7 @@ class SessionPower(unittest.TestCase):
             with self.subTest(role=role), tempfile.TemporaryDirectory(dir=ROOT) as tmp:
                 root = Path(tmp)
                 subprocess.run([ROOT/'scripts/install-session-memory', role, root], check=True)
-                self.policy(root, 'logind.conf.d', 'Login', dict.fromkeys(keys, 'ignore'))
+                self.policy(root, 'logind.conf.d', 'Login', {**dict.fromkeys(keys, 'ignore'), 'HandlePowerKey': 'poweroff'})
                 self.policy(root, 'sleep.conf.d', 'Sleep', dict.fromkeys(sleep, 'no'))
                 for unit in ('poweroff.target', 'systemd-poweroff.service'):
                     self.assertFalse((root/'etc/systemd/system'/unit).is_symlink())
