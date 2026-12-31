@@ -33,6 +33,8 @@ def main():
     parser.add_argument('--archive-keyring', type=Path,
                         default=Path('/usr/share/keyrings/ubuntu-archive-keyring.gpg'))
     parser.add_argument('--seed-creator', type=Path, help='install a compatible Refugium Seed Creator build')
+    parser.add_argument('--seed-creator-digest', metavar='SHA256',
+                        help="the Seed Creator's SHA-256 from the independently authenticated build lock")
     parser.add_argument('--applications', type=Path, metavar='BUNDLE',
                         help='install the sitting stick applications from this checked bundle')
     parser.add_argument('--trusted-digest', metavar='SHA256',
@@ -40,6 +42,8 @@ def main():
     args = parser.parse_args()
     if args.seed_creator and args.role != 'sitting-stick':
         parser.error('--seed-creator requires the sitting-stick role')
+    if bool(args.seed_creator) != bool(args.seed_creator_digest):
+        parser.error('--seed-creator and --seed-creator-digest belong together')
     if args.applications and args.role != 'sitting-stick':
         parser.error('--applications requires the sitting-stick role')
     if bool(args.applications) != bool(args.trusted_digest):
@@ -78,7 +82,7 @@ def main():
         shutil.copyfile(ROOT / 'image/session/refugium-offline.png', backgrounds / 'refugium-offline.png')
         if args.seed_creator:
             subprocess.run([ROOT / 'scripts/install-seed-creator', args.work / 'chroot',
-                            args.seed_creator.resolve(strict=True)], check=True)
+                            args.seed_creator.resolve(strict=True), args.seed_creator_digest], check=True)
         if args.applications:
             subprocess.run([ROOT / 'scripts/install-applications', args.work / 'chroot',
                             args.applications.resolve(strict=True),

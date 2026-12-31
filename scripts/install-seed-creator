@@ -1,10 +1,16 @@
 #!/bin/sh
 set -eu
-[ "$#" -eq 2 ] || { echo 'Usage: install-seed-creator ROOTFS SEED_CREATOR_BINARY' >&2; exit 2; }
+[ "$#" -eq 3 ] || { echo 'Usage: install-seed-creator ROOTFS SEED_CREATOR_BINARY SHA256' >&2; exit 2; }
 root=$1
 binary=$2
 here=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+# Compare the bytes that are installed, not only the bytes that were offered.
 install -Dm0755 "$binary" "$root/usr/bin/refugium-seed"
+if [ "$(sha256sum < "$root/usr/bin/refugium-seed")" != "$3  -" ]; then
+    rm -f "$root/usr/bin/refugium-seed"
+    echo 'The Seed Creator differs from the given SHA-256. It was not installed.' >&2
+    exit 1
+fi
 install -Dm0644 "$here/image/tools/refugium-seed/seed-creator.png" \
     "$root/usr/share/icons/hicolor/64x64/apps/refugium-seed.png"
 install -Dm0644 "$here/image/tools/refugium-seed/seed-creator-panel.png" \

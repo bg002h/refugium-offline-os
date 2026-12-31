@@ -530,8 +530,17 @@ class Controls(unittest.TestCase):
         self.assertIn(launchers('wipe', 3, 'Wipe scratch folder', 'wipe'), config)
         self.assertEqual(config.count('scratch-ui'), 3)
         # Each standing launcher must have both a staged program and icon.
-        self.assertEqual(config.count('[launcher]'), 3)
+        self.assertEqual(config.count('[launcher]'), 4)
         self.assertNotIn('warning', config)
+
+    def test_a_closed_wallet_can_be_opened_again_and_no_key_ends_the_session(self):
+        config = (REPO / 'image/session/weston.ini').read_text()
+        icon = 'usr/share/refugium/icons/wallet-panel.png'
+        self.assertIn(f'\n[launcher]\nicon=/{icon}\ndisplayname=Refugium Wallet\npath=/usr/bin/mr-gui\n', config)
+        self.assertIn('\nallow-zap=false\n', config)
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([REPO / 'scripts/install-session-memory', 'sitting-stick', tmp], check=True)
+            self.assertEqual(png(Path(tmp) / icon)[0], (32, 32))
 
     def test_no_key_takes_a_picture_or_a_film_of_the_screen(self):
         config = configparser.ConfigParser(interpolation=None, strict=False)

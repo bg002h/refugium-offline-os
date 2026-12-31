@@ -21,6 +21,8 @@ case "$1" in
             name=${image##*/scratch-}
             install -Dm0644 "$image" "$root/usr/share/refugium/scratch/$name"
         done
+        icon=usr/share/refugium/icons/wallet-panel.png
+        install -Dm0644 "$repo/preview/signet/root/$icon" "$root/$icon"
         for name in refugium-scratch-wipe.socket refugium-scratch-wipe@.service; do
             install -Dm0644 "$repo/image/session/$name" "$root/etc/systemd/system/$name"
         done

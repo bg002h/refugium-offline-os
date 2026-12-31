@@ -59,6 +59,7 @@ image/tools/refugium-seed/build .work/seed/refugium-seed
 `cargo test --locked` in this directory tests the draws.
 
 Pass the resulting binary to `scripts/build-rootfs.py sitting-stick
-WORK --seed-creator BINARY` or pass it as the sixth argument to
-`preview/signet/build`. The installer puts a sprout launcher in Weston’s
+WORK --seed-creator BINARY --seed-creator-digest SHA256`, or pass it as
+the sixth argument to `preview/signet/build` with its SHA-256 in
+`SEED_CREATOR_SHA256`. A binary with another SHA-256 is not installed. The installer puts a sprout launcher in Weston’s
 desktop panel. The binary requires Wayland, Cairo and xkbcommon.

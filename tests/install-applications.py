@@ -81,6 +81,22 @@ class Install(unittest.TestCase):
         self.assertEqual(refused.returncode, 1)
         self.assertIn('2.0.0 or later', refused.stderr)
 
+    def test_a_seed_creator_with_another_digest_is_not_installed(self):
+        config = self.root/'etc/refugium/weston.ini'
+        config.parent.mkdir(parents=True)
+        config.write_bytes((REPO/'image/session/weston.ini').read_bytes())
+        binary = self.bundle/'seed'
+        binary.write_bytes(b'seed creator')
+        def install(*digest):
+            return subprocess.run([REPO/'scripts/install-seed-creator', self.root, binary, *digest],
+                                  capture_output=True).returncode
+        self.assertEqual(install(), 2)
+        self.assertEqual(install(sha(b'other')), 1)
+        self.assertFalse((self.root/'usr/bin/refugium-seed').exists())
+        self.assertNotIn('refugium-seed', config.read_text())
+        self.assertEqual(install(sha(b'seed creator')), 0)
+        self.assertIn('path=/usr/bin/refugium-seed\n', config.read_text())
+
 
 if __name__ == '__main__':
     unittest.main()
