@@ -14,11 +14,15 @@ out=$(realpath -m "$5")
 : "${SOURCE_DATE_EPOCH:?set the pinned build epoch}"
 export LC_ALL=C TZ=UTC
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-python3 "$repo/scripts/check-image-memory.py" "$role" "$rootfs" "$kernel" "$repo/image/boot/cmdline"
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/refugium-uki.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+sh "$repo/scripts/stage-boot-inputs" "$kernel" "$stub" /usr/bin/busybox "$work"
+kernel=$work/kernel
+stub=$work/stub
+python3 "$repo/scripts/check-image-memory.py" "$role" "$rootfs" "$kernel" "$repo/image/boot/cmdline"
 new=$work/init
 mkdir -p "$new"/bin "$new"/dev "$new"/proc "$new"/sys "$new"/newroot "$work"/efi/EFI/BOOT
-cp /usr/bin/busybox "$new/bin/busybox"
+cp "$work/busybox" "$new/bin/busybox"
 for applet in mount losetup mkdir chmod chown sleep switch_root; do ln "$new/bin/busybox" "$new/bin/$applet"; done
 if [ "$role" = signet-preview ]; then
     grep -Fxq 'ID=refugium-signet-test' "$rootfs/etc/os-release" || exit 2

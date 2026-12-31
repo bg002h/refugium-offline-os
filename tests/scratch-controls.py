@@ -530,7 +530,7 @@ class Controls(unittest.TestCase):
         self.assertIn(launchers('wipe', 3, 'Wipe scratch folder', 'wipe'), config)
         self.assertEqual(config.count('scratch-ui'), 3)
         # Each standing launcher must have both a staged program and icon.
-        self.assertEqual(config.count('[launcher]'), 4)
+        self.assertEqual(config.count('[launcher]'), 5)
         self.assertNotIn('warning', config)
 
     def test_a_closed_wallet_can_be_opened_again_and_no_key_ends_the_session(self):

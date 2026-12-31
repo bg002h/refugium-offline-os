@@ -38,3 +38,15 @@ install -Dm0644 "$unit" "$root/etc/systemd/system/refugium-session.service"
 install -Dm0644 "$repo/image/stick/strict-memory" "$root/etc/mr-sitting/strict-memory"
 install -Dm0644 "$repo/image/stick/alacritty.toml" "$root/etc/refugium/alacritty.toml"
 install -Dm0755 "$repo/image/stick/x-terminal-emulator" "$root/usr/local/bin/x-terminal-emulator"
+for policy in logind sleep; do
+    install -Dm0644 "$repo/image/session/$policy.conf" "$root/etc/systemd/$policy.conf.d/90-refugium.conf"
+done
+install -Dm0755 "$repo/image/stick/power-ui" "$root/usr/lib/refugium/power-ui"
+install -Dm0644 "$repo/image/session/power.png" "$root/usr/share/refugium/icons/power.png"
+system="$root/etc/systemd/system"
+for unit in refugium-poweroff.socket refugium-poweroff@.service refugium-power-key.service; do
+    install -Dm0644 "$repo/image/session/$unit" "$system/$unit"
+done
+mkdir -p "$system/sockets.target.wants" "$system/refugium-session.service.wants"
+ln -sfn ../refugium-power-key.service "$system/refugium-session.service.wants/refugium-power-key.service"
+ln -sfn ../refugium-poweroff.socket "$system/sockets.target.wants/refugium-poweroff.socket"

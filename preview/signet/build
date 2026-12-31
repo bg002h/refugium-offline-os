@@ -3,6 +3,7 @@
 set -euo pipefail
 if [[ $# != 5 && $# != 6 ]]; then
     echo 'Usage: build CLIPBOARD_BASE.img CORE.tar KERNEL EFI_STUB NEW_OUTPUT.img [SEED_CREATOR_BINARY]' >&2
+    echo 'Set UKI_STUB_SHA256 and BUSYBOX_SHA256. With SEED_CREATOR_BINARY also set SEED_CREATOR_SHA256.' >&2
     exit 2
 fi
 base=$(realpath "$1")
@@ -28,6 +29,9 @@ check_input() {
 check_input clipboard-base.img "$base"
 check_input core.tar "$core"
 check_input signet-kernel "$kernel"
+KERNEL_SHA256=$(awk '$2 == "signet-kernel" {print $1}' "$here/SHA256SUMS")
+export KERNEL_SHA256
+: "${UKI_STUB_SHA256:?set the trusted EFI stub SHA-256}" "${BUSYBOX_SHA256:?set the trusted busybox SHA-256}"
 mcopy -i "$base@@1048576" '::/EFI/BOOT/BOOTX64.EFI' base.efi
 objcopy --dump-section .initrd=base.initrd base.efi disposable.efi
 rm base.efi disposable.efi

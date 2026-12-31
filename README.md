@@ -60,6 +60,8 @@ A full folder can keep 512 MiB of RAM allocated until power-off, in addition to 
 
 A system service opens the folder at boot, before the holder session, and closes it at shutdown. Closing destroys the key. Everything in the folder is gone when it is closed, wiped or powered off. The encrypted bytes may stay in RAM until the computer is powered off.
 
+Closing the lid or pressing the power button briefly does nothing. Before the panel is there, or after it is gone, a brief press turns the computer off. The computer stays on and the screen's contents are still there when the lid is opened. Use **Power off** in the panel before you leave the computer. Everything not transferred to another medium is lost at shutdown.
+
 The terminal, and what runs in it, gets `/mnt/secure/tmp` as its temporary folder (`TMPDIR`). The sitting program keeps its own working files where it did before, in the session's runtime folder in ordinary memory.
 
 A terminal waits about one second for a wipe to finish. If it takes longer, that terminal silently uses ordinary memory for temporary files until you close it. Open a new terminal after the wipe finishes.
@@ -79,6 +81,12 @@ Any program of the session user can ask for a wipe; it can also delete the files
 The limits: while the folder is open, somebody who controls the running system or reads its memory can read the files, because the key and recently used file contents are in RAM. The encryption does not make this folder a safe place for seeds.
 
 This has been tested with its components and in a disposable virtual machine. No stick image has been booted with it.
+
+## Packing an image
+
+`scripts/pack-uki.sh` stops unless `KERNEL_SHA256`, `UKI_STUB_SHA256` and `BUSYBOX_SHA256` hold the SHA-256, in lowercase hex, of the compiled kernel, the EFI stub and the builder's `/usr/bin/busybox`. [Rebuild the preview](preview/signet/README.md#rebuild-the-preview) gives the commands for the last two.
+
+No digest of a compiled stick or node kernel is published yet, and the source digest in `image/base.lock.json` cannot stand in for it. Until one is, note the kernel's SHA-256 where you compiled it from the checked source, and carry it to the packing VM apart from the kernel. That finds a kernel changed on the way, not one compiled wrongly.
 
 ## Licence
 

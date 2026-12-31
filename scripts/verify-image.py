@@ -3,7 +3,9 @@
 import argparse
 import hashlib
 import json
+import mmap
 import os
+import stat
 from pathlib import Path
 import re
 import subprocess
@@ -52,6 +54,24 @@ def authenticated_manifest(args):
 
 def check_content(path, length, expected, readback):
     digest = hashlib.sha256()
+    if readback:
+        # A cache eviction hint can be ignored. Require direct I/O on the
+        # opened device, including the final, possibly partial, image block.
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECT | os.O_NONBLOCK)
+        try:
+            if not stat.S_ISBLK(os.fstat(fd).st_mode):
+                return False
+            with mmap.mmap(-1, 1024*1024) as buffer:
+                remaining = length
+                while remaining:
+                    needed = min(remaining, len(buffer))
+                    if os.readv(fd, [buffer]) < needed:
+                        return False
+                    digest.update(buffer[:needed])
+                    remaining -= needed
+        finally:
+            os.close(fd)
+        return digest.hexdigest() == expected
     with path.open('rb',buffering=0) as stream:
         remaining = length
         while remaining:
@@ -60,7 +80,7 @@ def check_content(path, length, expected, readback):
                 return False
             remaining -= len(block)
             digest.update(block)
-        if not readback and stream.read(1):
+        if stream.read(1):
             return False
     return digest.hexdigest() == expected
 
