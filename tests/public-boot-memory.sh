@@ -4,6 +4,12 @@ set -euo pipefail
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 kernel=$(realpath "$1")
+# Diagnostic build only. Snapshot the runner inputs for consistency during packing.
+digest() { sha256sum < "$1" | cut -d ' ' -f1; }
+KERNEL_SHA256=$(digest "$kernel")
+UKI_STUB_SHA256=$(digest /usr/lib/systemd/boot/efi/linuxx64.efi.stub)
+BUSYBOX_SHA256=$(digest /usr/bin/busybox)
+export KERNEL_SHA256 UKI_STUB_SHA256 BUSYBOX_SHA256
 root=$work/root
 mkdir -p "$root"/{sbin,bin,etc,usr/lib,dev,proc,sys,run,home,tmp,var}
 cp /usr/bin/busybox "$root/bin/busybox"

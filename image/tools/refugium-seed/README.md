@@ -63,3 +63,20 @@ WORK --seed-creator BINARY --seed-creator-digest SHA256`, or pass it as
 the sixth argument to `preview/signet/build` with its SHA-256 in
 `SEED_CREATOR_SHA256`. A binary with another SHA-256 is not installed. The installer puts a sprout launcher in Weston’s
 desktop panel. The binary requires Wayland, Cairo and xkbcommon.
+
+### Checking a dice draw by hand
+
+For 12 words keep 128 bits. For 24 words keep 256 bits.
+
+1. For hand-checkable dice, write 00, 01, 10, 11, 0 or 1 for faces
+   1 through 6 respectively. Read left to right, most significant bit
+   first. Stop on the roll that reaches the bit count. If that roll
+   gives one extra bit, discard only its second bit.
+2. For hashed dice, use every roll in order, including those beyond
+   the minimum. Hash the ASCII digits with SHA-256 once, without spaces,
+   separators or a final newline. Keep the first 16 bytes for 12 words
+   or all 32 bytes for 24 words.
+
+For either method, append the first 4 or 8 bits respectively of SHA-256
+of the retained bytes. Split into 11-bit numbers and look each up in
+the English BIP39 list, counting the first word as zero.

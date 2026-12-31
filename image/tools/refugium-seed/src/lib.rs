@@ -113,6 +113,16 @@ mod tests {
                 .flat_map(|byte| [6, 4, 2, 0].map(|shift| char::from(b'1' + (byte >> shift & 3))))
                 .collect::<String>();
             check(1, length, &rolls, &sample[..bytes]);
+            // Split the final pair into a one-bit roll and a two-bit roll.
+            // The extra bit of the final roll cannot affect the phrase.
+            let mut odd = rolls;
+            odd.pop();
+            let last = sample[bytes - 1];
+            odd.push(if last & 2 == 0 { '5' } else { '6' });
+            for extra in [0, 1] {
+                let end = char::from(b'1' + 2 * (last & 1) + extra);
+                check(1, length, &format!("{odd}{end}"), &sample[..bytes]);
+            }
             let flips = bits(&sample[..bytes])
                 .map(|bit| if bit { 'H' } else { 'T' })
                 .collect::<String>();

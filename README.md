@@ -60,6 +60,8 @@ A full folder can keep 512 MiB of RAM allocated until power-off, in addition to 
 
 A system service opens the folder at boot, before the holder session, and closes it at shutdown. Closing destroys the key. Everything in the folder is gone when it is closed, wiped or powered off. The encrypted bytes may stay in RAM until the computer is powered off.
 
+Closing the lid or pressing the power button briefly does nothing. The computer stays on and the screen's contents are still there when the lid is opened. Use **Power off** in the panel before you leave the computer. Everything not transferred to another medium is lost at shutdown.
+
 The terminal, and what runs in it, gets `/mnt/secure/tmp` as its temporary folder (`TMPDIR`). The sitting program keeps its own working files where it did before, in the session's runtime folder in ordinary memory.
 
 A terminal waits about one second for a wipe to finish. If it takes longer, that terminal silently uses ordinary memory for temporary files until you close it. Open a new terminal after the wipe finishes.
@@ -83,3 +85,8 @@ This has been tested with its components and in a disposable virtual machine. No
 ## Licence
 
 At your option, the [MIT License](LICENSE) or the [Unlicense](UNLICENSE): SPDX `MIT OR Unlicense`. This covers this repository's own code and text. It does not cover other people's work: a patch here is for a program that keeps its own licence, and so does every package that goes into an image.
+
+For `scripts/pack-uki.sh`, export `KERNEL_SHA256`, `UKI_STUB_SHA256` and
+`BUSYBOX_SHA256` as lowercase hex from the trusted build manifest. They
+identify the compiled kernel, EFI stub and builder's `/usr/bin/busybox`.
+The kernel source digest cannot substitute for the compiled kernel digest.

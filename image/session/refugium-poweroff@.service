@@ -1,0 +1,11 @@
+[Unit]
+Description=Request an orderly shutdown
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ExecStart=/usr/bin/systemctl --quiet --no-block poweroff
+ExecStart=/usr/bin/echo queued

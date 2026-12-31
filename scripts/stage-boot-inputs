@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stage in the packer's fresh private directory. Only the checked copies are used.
+set -eu
+[ "$#" -eq 4 ] || exit 2
+dest=$4
+stage() {
+    cp -- "$1" "$dest/$2"
+    sum=$(sha256sum < "$dest/$2")
+    [ "${sum%% *}" = "$3" ] || { echo "Input digest mismatch for $2" >&2; exit 1; }
+}
+stage "$1" kernel "${KERNEL_SHA256:?set the trusted kernel SHA-256}"
+stage "$2" stub "${UKI_STUB_SHA256:?set the trusted EFI stub SHA-256}"
+stage "$3" busybox "${BUSYBOX_SHA256:?set the trusted busybox SHA-256}"

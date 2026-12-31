@@ -115,3 +115,5 @@ subprocess.run([sys.executable, '-B', repo/'tests/secure-scratch.py'], check=Tru
 subprocess.run([sys.executable, '-B', repo/'tests/scratch-controls.py'], check=True)
 subprocess.run([sys.executable, '-B', repo/'tests/bootsel-access.py'], check=True)
 subprocess.run([sys.executable, '-B', repo/'tests/install-applications.py'], check=True)
+subprocess.run([sys.executable, '-B', repo/'tests/test_session_power.py'], check=True)
+subprocess.run([sys.executable, '-B', repo/'tests/test_power_control.py'], check=True)

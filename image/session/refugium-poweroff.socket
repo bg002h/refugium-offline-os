@@ -1,0 +1,14 @@
+[Unit]
+Description=Power off from the session panel
+
+[Socket]
+ListenStream=/run/refugium-poweroff.sock
+SocketUser=1000
+SocketGroup=1000
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -42,7 +42,8 @@ def check(root, work, command, require, blocked, component):
     extended=work/'long.img'
     extended.write_bytes(raw+b'extra bytes outside the copied extent')
     refuses(verify('image',extended))
-    require(verify('readback',extended).returncode==0,'readback used bytes outside the declared extent')
+    refuses(verify('readback',image),readback)
+    refuses(verify('readback',extended),readback)
     refuses(verify('readback',short),readback)
     damaged=bytearray(raw); damaged[-1]^=1
     short.write_bytes(damaged)

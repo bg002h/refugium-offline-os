@@ -1,0 +1,43 @@
+#!/usr/bin/python3 -I
+"""Confirm shutdown in the live user's terminal. No command or arguments are sent."""
+import socket
+
+
+def requested():
+    try:
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(10)
+            client.connect('/run/refugium-poweroff.sock')
+            answer = b''
+            while len(answer) < 8:
+                part = client.recv(8 - len(answer))
+                if not part:
+                    break
+                answer += part
+            return answer == b'queued\n'
+    except OSError:
+        return False
+
+
+def reply():
+    try:
+        return input()
+    except (EOFError, KeyboardInterrupt):
+        return None
+
+
+def power():
+    print('Power off the computer?\nEverything not transferred to another medium is lost.\n'
+          'Type y and press Enter to power off. Anything else cancels.', flush=True)
+    if reply() != 'y':
+        print('Cancelled. Nothing was changed.')
+    elif requested():
+        return
+    else:
+        print('The computer could not be powered off. Hold its power button until it turns off.')
+    print('Press Enter to close this window.', flush=True)
+    reply()
+
+
+if __name__ == '__main__':
+    power()

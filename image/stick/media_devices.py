@@ -34,13 +34,19 @@ def hardware_identity(row):
 
 def candidates(rows,boot_id,hardware):
     boot=[r for r in rows if r.get('partuuid') and r['partuuid'].lower()==boot_id]
-    if len(boot)!=1 or not boot[0].get('pkname'):
+    if not boot or any(not r.get('pkname') for r in boot):
         return []
+    # Identical boot sticks share an ID. Exclude every possible boot disk.
+    excluded={r['pkname'] for r in boot}
     result=[]
     for row in rows:
-        if row.get('type')!='part' or not row.get('pkname') or row['pkname']==boot[0]['pkname']:
+        if row.get('type')!='part' or not row.get('pkname') or row['pkname'] in excluded:
             continue
-        identity=hardware(row)
+        try:
+            identity=hardware(row)
+        except OSError:
+            # A removable partition can disappear after lsblk.
+            continue
         if not identity:
             continue
         port,seq,vendor,product=identity
