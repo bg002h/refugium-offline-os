@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 # Change together with the public result fixtures after checking the new writers.
-MR_REVISION = '96374a6499f7522637c3f13c485a159bbd4e306e'
-WALLET_REVISION = '31c976c9e39e1902734ff10b36b4ae9f34e10698'
+MR_REVISION = '1a389484eb46402923d9dd5ef33827c80b8cc682'
+WALLET_REVISION = 'e9bd38f82ef1a9b4842cfef443bfc9a565eb1138'
 
 
 def check_writers(mr, wallet):
