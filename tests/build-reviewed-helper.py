@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 # Change together with the public result fixtures after checking the new writers.
-MR_REVISION = '1a389484eb46402923d9dd5ef33827c80b8cc682'
+MR_REVISION = '29c7aa38e52764d3ae92e8cf272f3fd7ec1af1ff'
 WALLET_REVISION = 'e9bd38f82ef1a9b4842cfef443bfc9a565eb1138'
 
 
