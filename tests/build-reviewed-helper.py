@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a W1T review bundle from a local commit and its vendored dependencies."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 # Change together with the public result fixtures after checking the new writers.
-MR_REVISION = '1a389484eb46402923d9dd5ef33827c80b8cc682'
+MR_REVISION = '29c7aa38e52764d3ae92e8cf272f3fd7ec1af1ff'
 WALLET_REVISION = 'e9bd38f82ef1a9b4842cfef443bfc9a565eb1138'
 
 
@@ -23,6 +24,42 @@ def check_writers(mr, wallet):
     if mr != MR_REVISION or wallet != WALLET_REVISION:
         raise ValueError(f'unreviewed result writers: mr {mr}, wallet {wallet}; '
                          f'expected mr {MR_REVISION}, wallet {WALLET_REVISION}')
+
+
+def build_wallet(repo, work, bundle):
+    """Build the wallet's actual companion and a fixture writer from the pinned tree."""
+    src = work / 'wallet'
+    src.mkdir()
+    archive = work / 'wallet.tar'
+    subprocess.run(['git', '-C', repo.resolve(), 'archive', '--output', archive, WALLET_REVISION],
+                   check=True)
+    with tarfile.open(archive) as source:
+        source.extractall(src, filter='data')
+    archive.unlink()
+    shutil.copyfile(ROOT / 'tests/signet-approval.rs',
+                    src / 'crates/refugium-view/src/bin/signet-approval.rs')
+    target = work / 'wallet-target'
+    channel = tomllib.loads((src / 'rust-toolchain.toml').read_text())['toolchain']['channel']
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target), RUSTUP_TOOLCHAIN=channel,
+               TMPDIR=str(work / 'tmp'), CARGO_NET_OFFLINE='true')
+    subprocess.run(['cargo', 'build', '--offline', '--locked', '-p', 'refugium-view',
+                    '--bin', 'mr-finalize-sitting', '--bin', 'signet-approval'],
+                   cwd=src, env=env, check=True)
+    subprocess.run(['objcopy', '--strip-debug', target / 'debug/mr-finalize-sitting',
+                    bundle / 'mr-finalize-sitting'], check=True)
+    plans = set()
+    for name, clock in [('first', '1790986000'), ('second', '1790986001')]:
+        folder = work / name
+        folder.mkdir(mode=0o700)
+        subprocess.run([target / 'debug/signet-approval', folder, clock], env=env, check=True)
+        approval, = folder.glob('refugium-approval-*.json')
+        value = json.loads(approval.read_bytes())
+        if value['network'] != 'signet' or not value['plan'].startswith('refugium-plan 1\nnetwork signet\n'):
+            raise ValueError('expected a public signet approval')
+        plans.add(value['plan'])
+        shutil.copyfile(approval, bundle / f'{name}.json')
+    if len(plans) != 2:
+        raise ValueError('expected different wallet plans')
 
 
 def public_answers(source):
@@ -119,6 +156,8 @@ def main():
     for binary, name in [('mr-sitting', 'review-mr-sitting'), ('w3-public-file', 'review-codec')]:
         subprocess.run(['objcopy', '--strip-debug', work / 'target/debug' / binary, bundle / name],
                        check=True)
+    build_wallet(args.wallet, work, bundle)
+    # Preserve the separate end-of-session test inputs.
     fixture = (src / 'crates/mr-sitting/tests/common/mod.rs').read_text()
     (bundle / 'public-test-answers').write_text(public_answers(fixture))
     (bundle / 'revision').write_text(args.revision + '\n')
