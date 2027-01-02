@@ -51,6 +51,16 @@ def review_observation(output):
     return None
 
 
+def review_passed(observation):
+    checks = ('matched', 'changed_plan_rejected', 'handback', 'finalized', 'seats_match',
+              'text_refused', 'changed_approval_rejected', 'foreign_handback_rejected')
+    return (isinstance(observation, dict) and observation.get('uid') == 1000 and
+            observation.get('limit') == [512 << 20, 512 << 20] and
+            observation.get('sit_exit') == 0 and observation.get('low_exit') == 32 and
+            observation.get('low_bytes_read') == 0 and
+            all(observation.get(key) is True for key in checks))
+
+
 def boot(image, firmware, work, check, console_name='console.log'):
     argv = ['qemu-system-x86_64', '-nodefaults', '-no-user-config', '-no-reboot',
             '-machine', 'q35,accel=kvm', '-cpu', 'host', '-m', '4096', '-smp', '2',
@@ -114,8 +124,7 @@ def main():
         raise SystemExit(f'FAIL {args.role}: an attached disk changed')
     if args.reviewed_helper:
         observation = review_observation((work / 'console.log').read_text(errors='replace'))
-        if not (observation['uid'] == 1000 and observation['limit'] == [512 << 20, 512 << 20] and
-                observation['sit_exit'] == 0 and observation['matched'] and observation['changed_plan_rejected']):
+        if not review_passed(observation):
             raise SystemExit(f'FAIL reviewed helper: public signet run differs; inspect {work}')
         print(json.dumps(observation, sort_keys=True))
     print(f'PASS {args.role}: USB boot observations matched; attached disks retained their hashes')

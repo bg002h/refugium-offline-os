@@ -41,10 +41,10 @@ PYTHON
         test "$#" -eq 3 || exit 2
         bundle=$(realpath "$3")
         install -d "$target/review-control"
-        for file in review-mr-sitting review-codec; do
+        for file in review-mr-sitting review-codec mr-finalize-sitting; do
             install -m755 "$bundle/$file" "$target/review-control/$file"
         done
-        for file in public-plan.txt public-test-answers; do
+        for file in public-plan.txt first.json second.json; do
             install -m644 "$bundle/$file" "$target/review-control/$file"
         done
         install -m644 "$guest/observe-reviewed-helper.py" "$target/review-control/"

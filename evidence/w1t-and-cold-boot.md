@@ -23,3 +23,19 @@ On each boot, the observer created and synced public markers in the sitting dire
 The [review-bundle builder](../tests/build-reviewed-helper.py) takes a local mr repository, a full commit, a new work directory and `--wallet` pointing to the local wallet checkout. Run `python3 tests/build-reviewed-helper.py "$MR" "$(git -C "$MR" rev-parse HEAD)" "$WORK" --wallet "$WALLET" --check-only` to compare both source revisions with the pins in that script before building. A mismatch stops the review. Check the new writer against the public results before changing either pin. The full build runs the import and export component tests on the newly built checker before packaging. The pins identify source commits, not the provenance of separately built binaries. It compiles the ordinary helper and the W3 public-file utility from the archive and locked vendor tree. The helper reports `unknown` for its Git stamp when built from this archive. The bundle records the full source revision separately. The checked-in [plan](../tests/fixtures/public-plan.txt) and [matching hand-back](../tests/fixtures/public-handback.txt) are public signet fixtures.
 
 In a disposable build VM, stage a prepared development root with `sh tests/install-guest-observers.sh ROOT review BUNDLE` or `sh tests/install-guest-observers.sh ROOT storage` and pack the image with the existing W3 image recipe. For the review image, run the [USB boot harness](../tests/boot-development-image.py) with `--reviewed-helper`. For the storage image, set `W3_COLD_IMAGE` and run `python3 -B tests/accept.py volatile`. Setting `W3_COLD_EVIDENCE` to a new directory retains both consoles and the disk hashes. Neither diagnostic image is a release or a place for holder data.
+
+### Current signet approval control
+
+The boot measurements above belong to the older candidate. For a new bundle use the pinned wallet checkout, its Rust toolchain and a Cargo cache populated for its locked dependencies. Run the builder command above without `--check-only` in a fresh work directory. It archives both pinned commits and builds the wallet's `mr-finalize-sitting` and [fixture writer](../tests/signet-approval.rs) offline. No node is needed.
+
+The writer uses the wallet creation model to approve the same signet vault twice, one second apart. The export clock changes the plan ID. The first approval allows the creator and cosigner together immediately, or the heir after 26,280 blocks. The second is a valid approval for testing a handback from a different sitting. To reproduce either example separately, run `"$WORK/wallet-target/debug/signet-approval" "$EMPTY_DIRECTORY" 1790986000` (use 1790986001 for the second). Give each run its own existing empty directory.
+
+Run the [observer](../tests/guest/observe-reviewed-helper.py) locally as UID 1000 with a private runtime directory and 512 MiB soft and hard locked-memory limits.
+
+```sh
+python3 -B "$WORK/bundle/observe-reviewed-helper.py" "$WORK/bundle"
+```
+
+The observer uses a private terminal for the real approval. It derives public coin flips from the first 252 bits of SHA-256 of the ASCII strings `coin1`, `coin2`, `coin3`, in that order (zero means heads). It takes the signet option to skip physical backups, then completes the wallet check. Never fund this example. The observer emits only the result of the checks and a digest. The boot harness requires the positive checks, rejection of the text plan, changed height under the original approval filename, changed plan and foreign handback, and exit 32 without reading input under the separate low limit.
+
+On a pin change, compare the generated approval files, the three ordered public record lines including their line endings, and both spending paths before updating any expected hashes. Local checks cannot establish guest startup, available libraries, terminal support, service limits or disk isolation. Those require the diagnostic boot.
